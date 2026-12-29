@@ -1981,7 +1981,7 @@ svg.i-lg { width: 22px; height: 22px; }
         ord.status = 'done';
         ord.approvedAt = res.approvedAt || nowStr();
         ord.refNo = res.refNo || '';
-        state.balance = Number(res.balance ?? state.balance + ord.amount);
+        if (res.balance != null) state.balance = Number(res.balance); // server balance is source of truth, never add locally (avoid double credit)
       } else {
         ord.status = 'done';
         ord.approvedAt = nowStr();
