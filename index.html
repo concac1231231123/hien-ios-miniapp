@@ -12,21 +12,23 @@
 <style>
 :root {
   color-scheme: dark;
-  --bg: #09090b;
-  --panel: rgba(16, 16, 20, .60);
-  --panel-hi: rgba(24, 24, 30, .74);
-  --subtle: rgba(255, 255, 255, .045);
-  --hover: rgba(255, 255, 255, .085);
-  --line: rgba(255, 255, 255, .09);
-  --line-hi: rgba(255, 255, 255, .17);
-  --text: #fafafa;
-  --muted: #a1a1aa;
-  --dim: #71717a;
-  --ok: #34d399;
-  --warn: #fbbf24;
-  --err: #fb7185;
-  --ice: #7dd3fc;
-  --blush: #fda4af;
+  --bg: #0c0b0a;
+  --panel: rgba(20, 18, 16, .76);
+  --panel-hi: rgba(29, 26, 23, .86);
+  --subtle: rgba(245, 238, 224, .05);
+  --hover: rgba(245, 238, 224, .095);
+  --line: rgba(245, 238, 224, .10);
+  --line-hi: rgba(230, 198, 135, .30);
+  --text: #f7f3eb;
+  --muted: #b5ad9f;
+  --dim: #7f786b;
+  --gold: #e6c687;
+  --gold-ink: #17140f;
+  --ok: #4ec494;
+  --warn: #ebb457;
+  --err: #e56d6d;
+  --ice: #dfc088;
+  --blush: #e89b8e;
   --ease: cubic-bezier(.22, .8, .24, 1);
   --spring: cubic-bezier(.34, 1.48, .64, 1);
   --elastic: cubic-bezier(.22, 1.56, .36, 1);
@@ -482,8 +484,11 @@ svg.i-lg { width: 22px; height: 22px; }
 }
 .btn:hover:not(:disabled) { border-radius: 11px; }
 .btn:active:not(:disabled) { transform: scale(.95, 1.03); transition-duration: 75ms; }
-.btn-p { background: var(--text); color: #09090b; }
-.btn-p:hover:not(:disabled) { opacity: .92; }
+.btn-p { background: var(--gold); color: var(--gold-ink); font-weight: 700; }
+.btn-p:hover:not(:disabled) { background: #efd49d; opacity: 1; }
+.shop-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--subtle); border: 1px solid var(--line); margin-bottom: 12px; }
+.shop-seg button { padding: 6px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600; color: var(--muted); transition: all .18s ease; }
+.shop-seg button.on { background: var(--gold); color: var(--gold-ink); }
 .btn-s { background: var(--subtle); border: 1px solid var(--line); color: var(--text); }
 .btn-s:hover:not(:disabled) { background: var(--hover); border-color: var(--line-hi); }
 .btn-ok { background: rgba(52, 211, 153, .12); color: var(--ok); border: 1px solid rgba(52, 211, 153, .26); }
@@ -637,16 +642,15 @@ svg.i-lg { width: 22px; height: 22px; }
   <section class="bento">
     <div class="surface intro">
       <div>
-        <div class="user-greet" id="userGreet">Chào bạn đến với HIEN IOS Shop Bot</div>
-        <h1>Shop Acc &amp; Chợ tài nguyên số</h1>
-        <p>Tích hợp trọn bộ Bot ACC LV5 &amp; Kim Cương Tử Chiến, nạp VietQR tự duyệt mã DH, xuất file .txt và chợ Escrow 24 giờ trong một Mini App.</p>
+        <div class="user-greet" id="userGreet">HIEN IOS · Online</div>
+        <h1>Mua nhanh. Nhận ngay.</h1>
+        <p>Acc LV5, Acc KC và 8 gói Mail giá tốt — giao tự động, bảo vệ Escrow 24h.</p>
         <div class="role-line"><span id="tw">Giao acc tự động tức thì</span><span class="caret" aria-hidden="true"></span></div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn btn-p btn-sm magnetic" type="button" onclick="nav('acc')">Mua Acc ngay</button>
+        <button class="btn btn-p btn-sm magnetic" type="button" onclick="nav('acc')">Mua ngay</button>
         <button class="btn btn-ice btn-sm" type="button" onclick="nav('deposit')">Nạp VietQR</button>
-        <button class="btn btn-s btn-sm" type="button" onclick="nav('ai')">Liên hệ</button>
-        <button class="btn btn-s btn-sm" type="button" onclick="openNotifs()">Thông báo</button>
+        <button class="btn btn-s btn-sm" type="button" onclick="nav('ai')">Hỗ trợ</button>
       </div>
     </div>
 
@@ -658,14 +662,22 @@ svg.i-lg { width: 22px; height: 22px; }
   <main>
     <!-- 1. SHOP ACC (BOT MINI APP) -->
     <section class="page on" id="page-acc">
-      <div class="notice-bar">
-        <span>⚠</span>
-        <div><b>Lưu ý quan trọng:</b> Vui lòng quay video trước khi mua và đăng nhập tài khoản để được hỗ trợ bảo hành.</div>
+      <div class="shop-seg" id="shopSeg" role="tablist" aria-label="Danh mục Shop">
+        <button type="button" class="on" data-seg="all" onclick="setShopView('all')">Tất cả</button>
+        <button type="button" data-seg="acc" onclick="setShopView('acc')">Acc LV5 / KC</button>
+        <button type="button" data-seg="mail" onclick="setShopView('mail')">Mail (8 gói)</button>
       </div>
 
-      <div class="acc-grid" id="accPackGrid"></div>
+      <div id="accPackWrap">
+        <div class="notice-bar">
+          <span>⚠</span>
+          <div><b>Lưu ý:</b> Quay video trước khi mua và đăng nhập tài khoản để được bảo hành.</div>
+        </div>
 
-      <div class="surface panel" id="accBuyPanel"></div>
+        <div class="acc-grid" id="accPackGrid"></div>
+
+        <div class="surface panel" id="accBuyPanel"></div>
+      </div>
 
       <div class="surface panel" id="accMailSection">
         <div class="panel-head">
@@ -762,8 +774,11 @@ svg.i-lg { width: 22px; height: 22px; }
     <!-- 6. LỊCH SỬ (MUA ACC + NẠP TIỀN + ESCROW) -->
     <section class="page" id="page-orders">
       <div class="panel-head">
-        <h3 style="font-size:15px;font-weight:600">Lịch sử giao dịch</h3>
-        <span style="font-size:12px;color:var(--dim)" id="ordCount"></span>
+        <h3 style="font-size:15px;font-weight:600">Đơn hàng &amp; lịch sử</h3>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span style="font-size:12px;color:var(--dim)" id="ordCount"></span>
+          <button class="btn btn-s btn-xs" type="button" onclick="nav('cart')">Giỏ hàng</button>
+        </div>
       </div>
       <div class="seg" id="ordSeg">
         <button type="button" data-ot="acc" onclick="setOrdTab('acc')">Mua Acc</button>
@@ -949,16 +964,16 @@ svg.i-lg { width: 22px; height: 22px; }
     </section>
   </main>
 
-  <footer class="foot">HIEN IOS × Bot Clone LV5 · © 2026 · Chạy độc lập GitHub Pages &amp; hỗ trợ Live API</footer>
+  <footer class="foot">HIEN IOS · © 2026 · Giao tự động · Escrow 24h</footer>
 </div>
 
-<!-- Mobile Bottom Dock -->
+<!-- Mobile Bottom Dock (5 tab gọn theo ChatGPT + Grok consensus) -->
 <nav class="mobile-dock" id="mobileDock" aria-label="Điều hướng nhanh">
-  <button class="dock-btn on" type="button" data-d="acc" onclick="nav('acc')"><svg class="i" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg><span>Shop Acc</span></button>
-  <button class="dock-btn" type="button" data-d="deposit" onclick="nav('deposit')"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 21h2M21 14v2"/></svg><span>Nạp QR</span></button>
+  <button class="dock-btn on" type="button" data-d="acc" onclick="nav('acc')"><svg class="i" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg><span>Shop</span></button>
   <button class="dock-btn" type="button" data-d="home" onclick="nav('home')"><svg class="i" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg><span>Chợ</span></button>
-  <button class="dock-btn" type="button" data-d="orders" onclick="nav('orders')"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8.5 8.5h7M8.5 12.5h7M8.5 16.5h4.5"/></svg><span>Lịch sử</span><span class="dock-badge" id="dockUnread" style="display:none">0</span></button>
+  <button class="dock-btn" type="button" data-d="orders" onclick="nav('orders')"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8.5 8.5h7M8.5 12.5h7M8.5 16.5h4.5"/></svg><span>Đơn</span><span class="dock-badge" id="dockUnread" style="display:none">0</span></button>
   <button class="dock-btn" type="button" data-d="wallet" onclick="nav('wallet')"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M16 12.5h5"/></svg><span>Ví</span></button>
+  <button class="dock-btn" type="button" data-d="sell" onclick="nav('sell')"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M5 10l7-7 7 7"/></svg><span>Bán</span></button>
 </nav>
 
 <div class="backdrop" id="backdrop" onclick="if(event.target===this)closeSheet()">
@@ -1086,9 +1101,8 @@ svg.i-lg { width: 22px; height: 22px; }
   };
 
   const NAVS = [
-    ['acc', 'Shop Acc'], ['deposit', 'Nạp QR'], ['home', 'Chợ'], ['mail', 'Mail'],
-    ['cart', 'Giỏ'], ['orders', 'Lịch sử'], ['sell', 'Bán'], ['wallet', 'Ví'],
-    ['ai', 'Liên hệ'], ['owner', 'Admin']
+    ['acc', 'Shop'], ['home', 'Chợ'], ['orders', 'Đơn'], ['wallet', 'Ví'],
+    ['sell', 'Bán'], ['ai', 'Hỗ trợ'], ['owner', 'Admin']
   ];
 
   const DEFAULT = {
@@ -1599,11 +1613,22 @@ svg.i-lg { width: 22px; height: 22px; }
   }
   window.addEventListener('resize', targetNavPill);
 
+  window.setShopView = (mode) => {
+    const accW = $('#accPackWrap'), mailW = $('#accMailSection');
+    if (accW) accW.style.display = (mode === 'mail') ? 'none' : '';
+    if (mailW) mailW.style.display = (mode === 'acc') ? 'none' : '';
+    $$('#shopSeg button').forEach((b) => b.classList.toggle('on', b.dataset.seg === mode));
+  };
+
   window.nav = (p) => {
+    if (p === 'mail') { p = 'acc'; setTimeout(() => window.setShopView('mail'), 0); }
     state.tab = p;
+    const dockMap = { deposit: 'wallet', cart: 'orders', ai: 'sell', owner: 'sell' };
+    const dockKey = dockMap[p] || p;
+    const navKey = (p === 'deposit') ? 'wallet' : (p === 'cart') ? 'orders' : p;
     $$('.page').forEach((el) => el.classList.toggle('on', el.id === 'page-' + p));
-    $$('.nav-btn').forEach((el) => el.classList.toggle('on', el.dataset.p === p));
-    $$('.dock-btn').forEach((el) => el.classList.toggle('on', el.dataset.d === p));
+    $$('.nav-btn').forEach((el) => el.classList.toggle('on', el.dataset.p === navKey));
+    $$('.dock-btn').forEach((el) => el.classList.toggle('on', el.dataset.d === dockKey));
     if (TG?.BackButton) {
       try { (p !== 'acc' || $('#backdrop').classList.contains('on')) ? TG.BackButton.show() : TG.BackButton.hide(); } catch {}
     }
