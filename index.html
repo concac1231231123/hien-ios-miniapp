@@ -1898,7 +1898,7 @@ svg.i-lg { width: 22px; height: 22px; }
     return `https://img.vietqr.io/image/${bin}-${acc}-compact2.png?amount=${Math.floor(amount)}&addInfo=${encodeURIComponent(note)}&accountName=${owner}`;
   }
 
-  const BANK_DEPOSIT_ENABLED = false; // Tắt tạm nạp ngân hàng — đổi true để bật lại
+  let BANK_DEPOSIT_ENABLED = false; // Mặc định tắt, server bootstrap bankDepositEnabled quyết định (đồng bộ Bot ↔ Mini App)
   function renderDeposit() {
     $('#depBankBadge').textContent = state.store.bankName || 'VietQR';
     const depOff = !BANK_DEPOSIT_ENABLED;
@@ -3236,6 +3236,7 @@ svg.i-lg { width: 22px; height: 22px; }
       liveConnected = true; bootState = 'live';
       state.isOwner = Boolean(data.isOwner);
       state.maintenance = Boolean(data.maintenance);
+      if (data.bankDepositEnabled !== undefined) BANK_DEPOSIT_ENABLED = Boolean(data.bankDepositEnabled);
       if (Number.isFinite(data.balance)) state.balance = Number(data.balance);
       if (data.packs) {
         if (data.packs['49']) state.packs['49'] = { ...state.packs['49'], ...data.packs['49'] };
@@ -3387,6 +3388,7 @@ svg.i-lg { width: 22px; height: 22px; }
       liveConnected = true; bootState = 'live';
       state.isOwner = Boolean(data.isOwner);
       state.maintenance = Boolean(data.maintenance);
+      if (data.bankDepositEnabled !== undefined) BANK_DEPOSIT_ENABLED = Boolean(data.bankDepositEnabled);
       if (data.authenticated && Number.isFinite(data.balance)) state.balance = Number(data.balance);
       if (data.packs?.['49']) state.packs['49'] = { ...state.packs['49'], ...data.packs['49'] };
       if (data.packs?.['kc']) state.packs['kc'] = { ...state.packs['kc'], ...data.packs['kc'] };
