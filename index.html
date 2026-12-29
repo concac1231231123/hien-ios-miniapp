@@ -601,7 +601,7 @@ svg.i-lg { width: 22px; height: 22px; }
     </button>
     <div class="island-body">
       <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--dim)">
-        <span id="islandMode">Chế độ DEMO</span>
+        <span id="islandMode">Đang kết nối…</span>
         <span class="num" id="islandMeta">Giỏ: 0</span>
       </div>
       <div class="island-links">
@@ -621,7 +621,7 @@ svg.i-lg { width: 22px; height: 22px; }
     <div class="brand">
       <img class="brand-dot" src="mio.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'brand-dot',textContent:'H'}))">
       <span>HIEN IOS</span>
-      <span class="mode-pill demo" id="modeBadge"><i class="mode-dot"></i>DEMO</span>
+      <span class="mode-pill demo" id="modeBadge"><i class="mode-dot"></i>Đang kết nối…</span>
     </div>
     <div class="top-right">
       <span class="clock num" id="clock">--:--:--</span>
@@ -680,10 +680,10 @@ svg.i-lg { width: 22px; height: 22px; }
     <section class="page" id="page-deposit">
       <div class="surface panel">
         <div class="panel-head">
-          <h3>Nạp tiền tự động (VietQR)</h3>
-          <span class="badge ice" id="depBankBadge">MB Bank</span>
+          <h3>Nạp tiền — đang tạm đóng</h3>
+          <span class="badge ice" id="depBankBadge">Vietcombank</span>
         </div>
-        <p style="font-size:12.5px;color:var(--dim);margin-bottom:10px">Chọn nhanh mức nạp hoặc nhập số tiền bất kỳ (tối thiểu 1.000đ). Hệ thống tạo mã nội dung <code>DH…</code> giống hệt bot.</p>
+        <p style="font-size:12.5px;color:var(--dim);margin-bottom:10px">Nạp ngân hàng đang tạm đóng theo thông báo của shop. Đơn nạp cũ vẫn được giữ nguyên; vui lòng quay lại sau hoặc liên hệ hỗ trợ.</p>
         <div class="chips" id="depPresets"></div>
         <div class="controls" style="margin:0">
           <input class="inp grow num" id="depQrAmt" type="number" min="1000" step="1000" placeholder="Nhập số tiền (VD: 50000)">
@@ -744,7 +744,7 @@ svg.i-lg { width: 22px; height: 22px; }
       <div class="surface panel">
         <div class="panel-head">
           <h3>Giỏ hàng</h3>
-          <button class="btn btn-s btn-sm" type="button" onclick="clearCart()">Xóa hết</button>
+          <button class="btn btn-s btn-sm" type="button" id="clearCartBtn" style="display:none" onclick="clearCart()">Xóa hết</button>
         </div>
         <div id="cartItems"></div>
       </div>
@@ -903,8 +903,8 @@ svg.i-lg { width: 22px; height: 22px; }
       <div class="surface panel">
         <h3>Cấu hình VietQR &amp; Live Backend API</h3>
         <div class="fgrid two">
-          <div class="field"><label for="cfgBankName">Tên ngân hàng</label><input class="inp" id="cfgBankName" placeholder="MB Bank"></div>
-          <div class="field"><label for="cfgBankBin">Mã BIN (VD: 970422 MB, 970436 VCB)</label><input class="inp num" id="cfgBankBin" placeholder="970422"></div>
+          <div class="field"><label for="cfgBankName">Tên ngân hàng</label><input class="inp" id="cfgBankName" placeholder="Vietcombank"></div>
+          <div class="field"><label for="cfgBankBin">Mã BIN (VD: 970422 MB, 970436 VCB)</label><input class="inp num" id="cfgBankBin" placeholder="970436"></div>
           <div class="field"><label for="cfgBankAcc">Số tài khoản nhận</label><input class="inp num" id="cfgBankAcc" placeholder="Nhập STK để hiện QR thật"></div>
           <div class="field"><label for="cfgBankOwner">Chủ tài khoản</label><input class="inp" id="cfgBankOwner" placeholder="TEN CHU TAI KHOAN"></div>
           <div class="field"><label for="cfgAdminUser">Admin Telegram Username</label><input class="inp" id="cfgAdminUser" placeholder="hienios210"></div>
@@ -926,7 +926,7 @@ svg.i-lg { width: 22px; height: 22px; }
         </div>
       </div>
 
-      <div class="surface panel"><h3>Duyệt bài đăng &amp; Ảnh (pending_review)</h3><div id="adminModerationList"></div></div>
+      <div class="surface panel"><h3>Duyệt bài đăng &amp; Ảnh (chờ duyệt)</h3><div id="adminModerationList"></div></div>
       <div class="surface panel"><h3>Cấp bậc Seller (Quota 1 / 3 / 5 / 10 / 20)</h3><div id="adminSellerTierBox"></div></div>
       <div class="surface panel"><h3>Duyệt &amp; Xác nhận chuyển khoản Rút tiền</h3><div id="adminPayoutList"></div></div>
       <div class="surface panel"><h3>Tranh chấp Escrow đang mở</h3><div id="dispList"></div></div>
@@ -981,6 +981,8 @@ svg.i-lg { width: 22px; height: 22px; }
     const c = String(acc || '').replace(/[^a-zA-Z0-9]/g, '');
     return c.length <= 4 ? '****' : '****' + c.slice(-4);
   };
+  const STATUS_VI = { pending: 'Chờ duyệt', done: 'Đã duyệt', cancelled: 'Đã hủy', approved: 'Đã duyệt', paid: 'Đã chuyển', rejected: 'Đã từ chối', open: 'Đang mở', pending_review: 'Chờ duyệt bài', active: 'Đang hoạt động' };
+  const statusVi = (st) => STATUS_VI[st] || st || '—';
   const fmtRem = (sec) => {
     if (sec === null || sec === undefined) return 'Chờ giao hàng';
     const s = Math.max(0, Math.floor(sec));
@@ -1087,10 +1089,10 @@ svg.i-lg { width: 22px; height: 22px; }
     balance: 0, escrowHeld: 0, maintenance: false,
     botStats: { users: 0, orders: 0, sold49: 0, soldKc: 0 },
     store: {
-      bankName: 'MB Bank',
-      bankBin: '970422',
+      bankName: '',
+      bankBin: '',
       bankAccount: '',
-      bankOwner: 'HIEN IOS SHOP',
+      bankOwner: '',
       adminUsername: 'hienios210',
       channelLink: 'https://t.me/hienios1',
       groupLink: 'https://t.me/dungios2',
@@ -1098,8 +1100,10 @@ svg.i-lg { width: 22px; height: 22px; }
       apiUrl: ''
     },
     packs: {
-      '49': { id: '49', name: 'ACC LV5', sub: 'Gói phổ thông giao tự động', price: 1650, stockCount: 0, sold: 0 },
-      'kc': { id: 'kc', name: 'ACC KIM CƯƠNG TỬ CHIẾN', sub: 'Gói rank Kim Cương chọn lọc', price: 25000, stockCount: 0, sold: 0 }
+      // stockCount/sold = null nghĩa là API chưa đồng bộ kho acc (Worker không có stock acc của bot)
+      // -> hiển thị "chưa đồng bộ"/"—", KHÔNG khẳng định hết hàng.
+      '49': { id: '49', name: 'ACC LV5', sub: 'Gói phổ thông giao tự động', price: 1650, stockCount: null, sold: null },
+      'kc': { id: 'kc', name: 'ACC KIM CƯƠNG TỬ CHIẾN', sub: 'Gói rank Kim Cương chọn lọc', price: 25000, stockCount: null, sold: null }
     },
     stock: { '49': [], 'kc': [] },
     depositOrders: [],
@@ -1125,10 +1129,17 @@ svg.i-lg { width: 22px; height: 22px; }
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
+        const mergedStore = { ...DEFAULT.store, ...(parsed.store || {}) };
+        if (!mergedStore.bankAccount) { // state cũ trống STK -> mặc định VietQR công khai trong bot
+          mergedStore.bankName = DEFAULT.store.bankName;
+          mergedStore.bankBin = DEFAULT.store.bankBin;
+          mergedStore.bankAccount = DEFAULT.store.bankAccount;
+          mergedStore.bankOwner = DEFAULT.store.bankOwner;
+        }
         return {
           ...deepClone(DEFAULT),
           ...parsed,
-          store: { ...DEFAULT.store, ...(parsed.store || {}) },
+          store: mergedStore,
           botStats: { ...DEFAULT.botStats, ...(parsed.botStats || {}) },
           packs: {
             '49': { ...DEFAULT.packs['49'], ...(parsed.packs?.['49'] || {}) },
@@ -1147,6 +1158,11 @@ svg.i-lg { width: 22px; height: 22px; }
   }
 
   let state = loadState();
+  for (const _k of ['49', 'kc']) { // 0 lưu từ bản cũ là mặc định giả, không phải hết hàng thật
+    if (state.packs[_k].stockCount === 0) state.packs[_k].stockCount = null;
+    if (state.packs[_k].sold === 0) state.packs[_k].sold = null;
+  }
+  let adminDataLoaded = false; // KPI admin chỉ hiện số sau khi /api/admin/* tải xong, trước đó "—"
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
   const logAudit = (act, detail) => {
     state.audit.unshift({ act, detail: String(detail || ''), time: 'Vừa xong' });
@@ -1163,6 +1179,9 @@ svg.i-lg { width: 22px; height: 22px; }
 
   const isLive = () => Boolean(validApiBase(state.store.apiUrl));
   let liveConnected = false;
+  // bootState: 'connecting' khi đang boot API (hiện "Đang kết nối…", KHÔNG hiện OFFLINE),
+  // chỉ chuyển 'offline' khi boot fail thật / không có API.
+  let bootState = bootApi ? 'connecting' : 'offline';
 
   // Telegram WebApp integration (UI context only — NEVER trust initDataUnsafe for auth/balance!)
   const TG = window.Telegram && window.Telegram.WebApp;
@@ -1250,11 +1269,29 @@ svg.i-lg { width: 22px; height: 22px; }
         rawFetch(base, '/api/products').catch(() => null)
       ]);
       if (!mail && !prods && !bal) throw new Error('Worker API không phản hồi');
+      const productItems = (prods?.items || prods?.products || []).map(mapWorkerProduct);
+      const mailItems = mail?.items || [];
+      // Đồng bộ kho acc nếu /api/products có listing ACC LV5/KC; không có -> giữ null (chưa đồng bộ).
+      const packs = {};
+      for (const it of productItems) {
+        const t = String(it.title || '');
+        const k = /lv\s*5/i.test(t) ? '49' : (/kim\s*cương|\bkc\b/i.test(t) ? 'kc' : '');
+        if (k && !packs[k]) packs[k] = { stockCount: Number(it.stock ?? 0), sold: Number(it.sold ?? 0), ...(it.price > 0 ? { price: it.price } : {}) };
+      }
       return {
         authenticated: Boolean(bal), balance: bal ? Number(bal.available ?? 0) : 0,
         escrowHeld: bal ? Number(bal.escrow_held ?? 0) : 0, isOwner: Boolean(state.isOwner),
-        maintenance: false, packs: {}, stats: {},
-        mailItems: mail?.items || [], productItems: (prods?.items || prods?.products || []).map(mapWorkerProduct)
+        maintenance: false, packs,
+        // Số thật suy từ dữ liệu API đã tải; users/orders của bot Worker không có -> để null, UI hiện "—".
+        stats: {
+          users: null, orders: null,
+          products: productItems.length,
+          productStock: productItems.reduce((a, x) => a + Number(x.stock || 0), 0),
+          productSold: productItems.reduce((a, x) => a + Number(x.sold || 0), 0),
+          mailSkus: mailItems.length,
+          mailStock: mailItems.reduce((a, x) => a + Number(x.stock || 0), 0)
+        },
+        mailItems, productItems
       };
     }
     if (path === '/api/mail/catalog') {
@@ -1287,7 +1324,13 @@ svg.i-lg { width: 22px; height: 22px; }
   let demoChatRole = 'buyer';
   let sellSubTab = 'form';
   let escrowRoleFilter = 'all';
-  const getPackStock = (k) => liveConnected ? Number(state.packs[k]?.stockCount ?? 0) : (state.stock[k]?.length || 0);
+  // null = chưa biết tồn kho (đang boot hoặc Worker không trả stock acc) — khác 0 = hết hàng thật.
+  const getPackStock = (k) => {
+    if (bootState === 'connecting') return null;
+    if (liveConnected) { const v = state.packs[k]?.stockCount; return v === null || v === undefined ? null : Number(v); }
+    return state.stock[k]?.length || 0;
+  };
+  const stockLabel = (st) => st === null ? 'Kho: chưa đồng bộ' : (st > 0 ? 'Còn ' + st : 'Hết hàng');
   const getUnreadTotal = () => {
     if (liveConnected && state.unreadMap) return Object.values(state.unreadMap).reduce((a, b) => a + Number(b || 0), 0);
     let total = 0;
@@ -1427,22 +1470,26 @@ svg.i-lg { width: 22px; height: 22px; }
     $('#balTop').textContent = vnd(state.balance);
     $('#islandBal').textContent = vnd(state.balance);
     $('#islandMeta').textContent = unread ? `Tin mới: ${unread}` : (pend ? `Chờ nạp: ${pend}` : `Giỏ: ${qty}`);
-    $('#islandMode').textContent = liveConnected ? 'Trực tuyến' : 'Chưa kết nối API';
+    $('#islandMode').textContent = liveConnected ? 'Trực tuyến' : (bootState === 'connecting' ? 'Đang kết nối…' : 'Chưa kết nối API');
 
     const mb = $('#modeBadge');
     if (mb) {
       mb.className = 'mode-pill ' + (liveConnected ? 'live' : 'demo');
-      mb.innerHTML = `<i class="mode-dot"></i>${liveConnected ? 'LIVE' : 'OFFLINE'}`;
+      mb.innerHTML = `<i class="mode-dot"></i>${liveConnected ? 'LIVE' : (bootState === 'connecting' ? 'Đang kết nối…' : 'OFFLINE')}`;
     }
     $('#maintBanner').classList.toggle('on', Boolean(state.maintenance));
 
     const p49 = state.packs['49'], pkc = state.packs['kc'];
     const s49 = getPackStock('49'), skc = getPackStock('kc');
-    const totalSold = Number(p49.sold || 0) + Number(pkc.sold || 0);
+    const soldKnown = p49.sold !== null && p49.sold !== undefined && pkc.sold !== null && pkc.sold !== undefined;
+    const totalSold = soldKnown ? Number(p49.sold) + Number(pkc.sold) : null;
+    const stockMeta = (st, okColor) => st === null
+      ? `<b class="num" style="color:var(--dim)">Kho: chưa đồng bộ</b>`
+      : `<b class="num" style="color:${st ? okColor : 'var(--err)'}">${st ? 'Còn ' + st : 'Hết hàng'}</b>`;
     $('#heroMeta').innerHTML = `
-      <div class="meta-row"><span>⚡ ${esc(p49.name)}</span><b class="num" style="color:${s49 ? 'var(--ok)' : 'var(--err)'}">${vnd(p49.price)} · ${s49 ? 'Còn ' + s49 : 'Hết hàng'}</b></div>
-      <div class="meta-row"><span>💎 ACC KC</span><b class="num" style="color:${skc ? 'var(--ice)' : 'var(--err)'}">${vnd(pkc.price)} · ${skc ? 'Còn ' + skc : 'Hết hàng'}</b></div>
-      <div class="meta-row"><span>Đã bán</span><b class="num">${totalSold.toLocaleString('vi-VN')} acc</b></div>
+      <div class="meta-row"><span>⚡ ${esc(p49.name)} · ${vnd(p49.price)}</span>${stockMeta(s49, 'var(--ok)')}</div>
+      <div class="meta-row"><span>💎 ACC KC · ${vnd(pkc.price)}</span>${stockMeta(skc, 'var(--ice)')}</div>
+      <div class="meta-row"><span>Đã bán</span><b class="num">${totalSold === null ? '—' : totalSold.toLocaleString('vi-VN') + ' acc'}</b></div>
       <div class="meta-row"><span>Bảo vệ giao dịch</span><b>Escrow 24h · Chat ẩn info</b></div>`;
   }
 
@@ -1504,11 +1551,11 @@ svg.i-lg { width: 22px; height: 22px; }
               <div style="font-size:12px;color:var(--dim)">${esc(p.sub)}</div>
             </div>
           </div>
-          <span class="badge ${st > 0 ? 'ok' : 'err'} num">${st > 0 ? 'Còn ' + st : 'Hết hàng'}</span>
+          <span class="badge ${st === null ? 'ice' : st > 0 ? 'ok' : 'err'} num">${stockLabel(st)}</span>
         </div>
         <div class="acc-price num">${vnd(p.price)} <span>/ acc</span></div>
         <div class="acc-specs">
-          <span class="badge num">Đã bán ${(k === 'kc' ? state.botStats.soldKc : state.botStats.sold49).toLocaleString('vi-VN')}</span>
+          <span class="badge num">Đã bán ${p.sold === null || p.sold === undefined ? '—' : Number(p.sold).toLocaleString('vi-VN')}</span>
           <span class="badge">Giao tự động</span>
           <span class="badge">Xuất file .txt</span>
           ${sel ? '<span class="badge ice">Đang chọn</span>' : ''}
@@ -1521,12 +1568,13 @@ svg.i-lg { width: 22px; height: 22px; }
     const qty = Math.max(1, Math.floor(Number(state.buyQty) || 1));
     const total = cur.price * qty;
     const enoughBal = state.balance >= total;
-    const enoughStock = stockLen >= qty;
+    const stockUnknown = stockLen === null;
+    const enoughStock = stockUnknown || stockLen >= qty; // chưa đồng bộ kho: để server/bot quyết, không chặn oan
 
     $('#accBuyPanel').innerHTML = `
       <div class="panel-head">
         <h3>Mua nhanh: ${esc(cur.name)}</h3>
-        <span class="badge ${enoughStock ? 'ok' : 'err'} num">Tồn kho: ${stockLen} acc</span>
+        <span class="badge ${stockUnknown ? 'ice' : enoughStock ? 'ok' : 'err'} num">${stockUnknown ? 'Tồn kho: chưa đồng bộ từ bot' : 'Tồn kho: ' + stockLen + ' acc'}</span>
       </div>
       <div style="font-size:12px;color:var(--dim);margin-bottom:6px">Chọn nhanh số lượng (hoặc nhập tùy ý):</div>
       <div class="qty-grid">
@@ -1539,7 +1587,8 @@ svg.i-lg { width: 22px; height: 22px; }
       <div class="row"><span>Đơn giá</span><b class="num">${vnd(cur.price)}</b></div>
       <div class="row"><span>Số dư hiện tại</span><b class="num" style="color:${enoughBal ? 'var(--ok)' : 'var(--err)'}">${vnd(state.balance)}</b></div>
       <div class="row" style="font-size:15px"><b>Tổng thanh toán (${qty} acc)</b><b class="num">${vnd(total)}</b></div>
-      ${!enoughStock ? `<p style="font-size:12px;color:var(--err);margin-top:8px">Kho hiện không đủ ${qty} acc. Bạn có thể chọn gói còn hàng, nhắn Admin hoặc thêm kho mẫu trong tab Admin.</p>` : ''}
+      ${stockUnknown ? `<p style="font-size:12px;color:var(--warn);margin-top:8px">Mini App chưa đồng bộ được kho acc từ bot nên không hiện số tồn — không có nghĩa là hết hàng. Nếu mua tại đây lỗi, mua trực tiếp trong bot.</p>` : ''}
+      ${!enoughStock ? `<p style="font-size:12px;color:var(--err);margin-top:8px">Kho hiện không đủ ${qty} acc. Bạn có thể chọn gói còn hàng hoặc nhắn Admin.</p>` : ''}
       ${enoughStock && !enoughBal ? `<p style="font-size:12px;color:var(--warn);margin-top:8px">Thiếu ${vnd(total - state.balance)}. Bấm "Nạp VietQR" để cộng thêm số dư.</p>` : ''}
       <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-top:12px">
         <button class="btn btn-p btn-blk" type="button" ${(!enoughStock || (state.maintenance)) ? 'disabled' : ''} onclick="${enoughBal ? 'confirmBuyAcc()' : "nav('deposit')"}">
@@ -1578,7 +1627,7 @@ svg.i-lg { width: 22px; height: 22px; }
       const cur = state.packs[state.selectedPack];
       const total = cur.price * n;
       const btn = $('#accBuyPanel .btn-p');
-      if (btn && getPackStock(cur.id) >= n && state.balance >= total && !state.maintenance) {
+      const _stq = getPackStock(cur.id); if (btn && (_stq === null || _stq >= n) && state.balance >= total && !state.maintenance) {
         btn.textContent = `Mua ngay ${n} acc · ${vnd(total)}`;
       }
       renderAccSummaryLine();
@@ -1595,7 +1644,7 @@ svg.i-lg { width: 22px; height: 22px; }
     const qty = Math.max(1, Math.floor(Number(state.buyQty) || 1));
     const total = p.price * qty;
     if (state.maintenance) return toast('Hệ thống đang bảo trì');
-    if (getPackStock(p.id) < qty) return toast('Kho không đủ số lượng');
+    const _st = getPackStock(p.id); if (_st !== null && _st < qty) return toast('Kho không đủ số lượng');
     if (state.balance < total) return toast('Số dư ví không đủ');
     openSheet(`
       <div class="sheet-top"><h3>Xác nhận mua Acc</h3><button class="btn btn-s btn-sm" type="button" onclick="closeSheet()">${ICONS.close}</button></div>
@@ -1628,7 +1677,7 @@ svg.i-lg { width: 22px; height: 22px; }
         });
         idemClear(intent);
         state.balance = Number(res.balance ?? state.balance);
-        if (state.packs[p.id]) state.packs[p.id].stockCount = Math.max(0, getPackStock(p.id) - qty);
+        const _cur = getPackStock(p.id); if (state.packs[p.id] && _cur !== null) state.packs[p.id].stockCount = Math.max(0, _cur - qty);
         const accounts = Array.isArray(res.accounts) ? res.accounts : [];
         const sale = {
           id: res.orderId || ('SL' + Date.now().toString(36).toUpperCase()),
@@ -1778,7 +1827,7 @@ svg.i-lg { width: 22px; height: 22px; }
               <span>Nội dung CK</span>
               <span class="kv-val mono" style="color:var(--ice)">${esc(active.code)} <button class="btn btn-s btn-xs" type="button" onclick="copyText(${esc(JSON.stringify(active.code))}, 'Đã chép nội dung CK')">${ICONS.copy}</button></span>
             </div>
-            <p style="font-size:12px;color:var(--dim);margin:10px 0">Chuyển đúng số tiền và đúng nội dung <code>${esc(active.code)}</code> để hệ thống tự duyệt. ${liveConnected ? '' : 'Ở chế độ DEMO, bấm nút bên dưới để mô phỏng duyệt tự động.'}</p>
+            <p style="font-size:12px;color:var(--dim);margin:10px 0">Chuyển đúng số tiền và đúng nội dung <code>${esc(active.code)}</code>, rồi bấm "Xác nhận đã thanh toán". Nếu chưa được cộng, gửi ảnh bill cho Admin/bot để duyệt tay. ${liveConnected ? '' : 'Ở chế độ DEMO, nút bên dưới chỉ mô phỏng duyệt.'}</p>
             <div style="display:grid;grid-template-columns:1fr auto;gap:8px">
               <button class="btn btn-ok" type="button" onclick="checkDepositOrder('${esc(active.code)}')">✓ Xác nhận đã thanh toán</button>
               <button class="btn btn-err" type="button" onclick="cancelDepositOrder('${esc(active.code)}')">Hủy</button>
@@ -1811,6 +1860,8 @@ svg.i-lg { width: 22px; height: 22px; }
   window.renderDeposit = renderDeposit;
 
   window.createDepositOrder = async (presetAmt) => {
+    const BANK_DEPOSIT_ENABLED = false; // Tắt tạm nạp ngân hàng theo owner 29/12 — đổi true để bật lại
+    if (!BANK_DEPOSIT_ENABLED) return toast('Nạp ngân hàng đang tạm đóng. Vui lòng quay lại sau hoặc liên hệ hỗ trợ.');
     if (locks.dep) return;
     if (state.maintenance) return toast('Hệ thống đang bảo trì');
     const amount = Math.floor(Number(presetAmt ?? $('#depQrAmt').value) || 0);
@@ -1822,9 +1873,11 @@ svg.i-lg { width: 22px; height: 22px; }
         const res = await apiFetch('/api/deposit', {
           method: 'POST', idempotencyKey: idemFor(`deposit:${amount}`), body: { amount }
         });
+        const depCode = res.code || makeCode();
         ord = {
-          code: res.code, amount: Number(res.amount || amount), status: 'pending',
-          createdAt: res.createdAt || nowStr(), approvedAt: null, refNo: null, qrUrl: res.qrUrl || ''
+          code: depCode, amount: Number(res.amount || amount), status: 'pending',
+          createdAt: res.createdAt || nowStr(), approvedAt: null, refNo: null,
+          qrUrl: res.qrUrl || makeRealVietQrUrl(Number(res.amount || amount), depCode)
         };
       } else {
         ord = { code: makeCode(), amount, status: 'pending', createdAt: nowStr(), approvedAt: null, refNo: null };
@@ -2129,6 +2182,7 @@ svg.i-lg { width: 22px; height: 22px; }
 
   /* ====== 5. GIỎ HÀNG ====== */
   function renderCart() {
+    const _ccb = $('#clearCartBtn'); if (_ccb) _ccb.style.display = state.cart.length ? '' : 'none';
     if (!state.cart.length) {
       $('#cartItems').innerHTML = `<div style="text-align:center;padding:20px 0"><p style="color:var(--dim);margin-bottom:10px">Giỏ hàng đang trống.</p><button class="btn btn-p btn-sm magnetic" type="button" onclick="nav('home')">Xem sản phẩm</button></div>`;
       $('#cartSummary').innerHTML = ''; return;
@@ -2630,7 +2684,7 @@ svg.i-lg { width: 22px; height: 22px; }
     state.payouts.unshift({ id, amount: v, bankName, bankAccountMasked: maskBank(bankAccount), bankOwner, status: 'pending', transferRef: '', createdAt: nowStr() });
     state.ledger.unshift({ title: `Tạm giữ rút tiền #${id}`, ref: id, amount: -v, time: 'Vừa xong' });
     logAudit('Yêu cầu rút', `${id} · ${vnd(v)}`);
-    $('#payAmt').value = ''; $('#payAcc').value = ''; save(); updateMeta(); renderWallet(); toast('Đã gửi yêu cầu (pending)');
+    $('#payAmt').value = ''; $('#payAcc').value = ''; save(); updateMeta(); renderWallet(); toast('Đã gửi yêu cầu rút (chờ duyệt)');
   };
 
   /* ====== 9. LIÊN HỆ & HỖ TRỢ ====== */
@@ -2661,7 +2715,7 @@ svg.i-lg { width: 22px; height: 22px; }
     let r = 'Mình có thể kiểm tra số dư ví, báo giá & tồn kho ACC LV5 / KC, hướng dẫn nạp VietQR hoặc giải thích Escrow 24 giờ.';
     if (/bypass|nạp ảo|nguồn|hack/.test(low)) r = 'Mình không hỗ trợ các yêu cầu liên quan đến bypass, nạp ảo hoặc tiết lộ nguồn hàng.';
     else if (/số dư|ví/.test(low)) r = `Số dư ví hiện tại của bạn là ${vnd(state.balance)}.`;
-    else if (/lv5|kc|acc|giá|kho/.test(low)) r = `Giá & kho hiện tại:\n• ${p49.name}: ${vnd(p49.price)} (còn ${getPackStock('49')} acc)\n• ${pkc.name}: ${vnd(pkc.price)} (còn ${getPackStock('kc')} acc)\n\nLưu ý quay video trước khi mua và login acc nhé.`;
+    else if (/lv5|kc|acc|giá|kho/.test(low)) { const _a = getPackStock('49'), _b = getPackStock('kc'); r = `Giá & kho hiện tại:\n• ${p49.name}: ${vnd(p49.price)} (${_a === null ? 'kho chưa đồng bộ từ bot' : 'còn ' + _a + ' acc'})\n• ${pkc.name}: ${vnd(pkc.price)} (${_b === null ? 'kho chưa đồng bộ từ bot' : 'còn ' + _b + ' acc'})\n\nLưu ý quay video trước khi mua và login acc nhé.`; }
     else if (/vietqr|nạp|dh/.test(low)) r = `Vào tab "Nạp QR" → chọn số tiền → tạo mã DH######## → chuyển đúng nội dung và số tiền. Ở chế độ LIVE, hệ thống tự kiểm tra bank mỗi 5 giây.`;
     else if (/mail|rẻ/.test(low)) {
       const top = state.mail.filter(m => m.stock > 0).sort((a, b) => a.price - b.price || b.stock - a.stock).slice(0, 4);
@@ -2677,18 +2731,28 @@ svg.i-lg { width: 22px; height: 22px; }
   function renderOwner() {
     $('#maintBtn').textContent = 'Bảo trì: ' + (state.maintenance ? 'Bật' : 'Tắt');
     const disps = liveConnected ? (state.adminDisputes || []).filter(o => o.status === 'open') : state.orders.filter(o => o.escrow === 'disputed');
-    const totalStock = getPackStock('49') + getPackStock('kc');
+    // KPI: chỉ hiện số thật lấy được từ API/dữ liệu đã tải; mục API không có hiện "—", không hiện 0 giả.
+    const _s49 = getPackStock('49'), _skc = getPackStock('kc');
+    const totalStock = (_s49 === null || _skc === null) ? null : _s49 + _skc;
+    const bs = state.botStats || {};
+    const kpiNum = (v) => v === null || v === undefined ? '—' : Number(v).toLocaleString('vi-VN');
+    const mailStock = state.mail.length ? state.mail.reduce((a, m) => a + Number(m.stock || 0), 0) : (bs.mailStock ?? null);
+    const prodCount = state.products.length || (bs.products ?? null);
     $('#ownerKpis').innerHTML = `
-      <div class="surface kpi" style="--i:0"><span>Thành viên (DB)</span><b class="num">${Number(state.botStats.users || 0).toLocaleString('vi-VN')}</b></div>
-      <div class="surface kpi" style="--i:1"><span>Tồn kho Acc</span><b class="num">${totalStock}</b></div>
-      <div class="surface kpi" style="--i:2"><span>Đơn nạp chờ</span><b class="num">${state.depositOrders.filter(o => o.status === 'pending').length}</b></div>
-      <div class="surface kpi" style="--i:3"><span>Tranh chấp</span><b class="num">${disps.length}</b></div>`;
+      <div class="surface kpi" style="--i:0"><span>Thành viên (DB bot)</span><b class="num">${kpiNum(bs.users || null)}</b></div>
+      <div class="surface kpi" style="--i:1"><span>Tồn kho Acc</span><b class="num">${kpiNum(totalStock)}</b></div>
+      <div class="surface kpi" style="--i:2"><span>Sản phẩm Chợ</span><b class="num">${kpiNum(prodCount)}</b></div>
+      <div class="surface kpi" style="--i:3"><span>Tồn kho Mail</span><b class="num">${kpiNum(mailStock)}</b></div>
+      <div class="surface kpi" style="--i:4"><span>Đơn nạp chờ (phiên này)</span><b class="num">${state.depositOrders.filter(o => o.status === 'pending').length}</b></div>
+      <div class="surface kpi" style="--i:5"><span>Bài chờ duyệt</span><b class="num">${adminDataLoaded ? (state.adminListings || []).length : '—'}</b></div>
+      <div class="surface kpi" style="--i:6"><span>Rút tiền chờ duyệt</span><b class="num">${adminDataLoaded ? (state.adminPayouts || []).filter(x => x.status === 'pending').length : '—'}</b></div>
+      <div class="surface kpi" style="--i:7"><span>Tranh chấp đang mở</span><b class="num">${adminDataLoaded ? disps.length : '—'}</b></div>`;
 
     $('#packAdminBox').innerHTML = ['49', 'kc'].map(k => {
       const p = state.packs[k];
       return `<div class="fgrid three" style="padding:10px 0;border-bottom:1px solid var(--line)">
         <div class="field"><label>${esc(p.name)} — Giá (VNĐ)</label><input class="inp num" id="admPrice_${k}" type="number" min="0" value="${p.price}"></div>
-        <div class="field"><label>Tồn kho hiện tại</label><input class="inp num" value="${getPackStock(k)} acc" disabled></div>
+        <div class="field"><label>Tồn kho hiện tại</label><input class="inp num" value="${getPackStock(k) === null ? '— chưa đồng bộ từ bot' : getPackStock(k) + ' acc'}" disabled></div>
         <div class="field" style="display:flex;align-items:flex-end"><button class="btn btn-p btn-blk" type="button" onclick="savePackSetting('${k}')">Cập nhật giá</button></div>
       </div>`;
     }).join('');
@@ -2698,7 +2762,7 @@ svg.i-lg { width: 22px; height: 22px; }
       <div class="row">
         <div>
           <b class="mono">#${esc(o.code)}</b> · <b class="num">${vnd(o.amount)}</b>
-          <div style="font-size:11.5px;color:var(--dim)">${esc(o.createdAt)} · ${esc(o.status)}</div>
+          <div style="font-size:11.5px;color:var(--dim)">${esc(o.createdAt)} · ${esc(statusVi(o.status))}</div>
         </div>
         <div style="display:flex;gap:6px">
           ${liveConnected
@@ -2745,7 +2809,7 @@ svg.i-lg { width: 22px; height: 22px; }
       <div class="row" style="flex-wrap:wrap">
         <div>
           <b class="mono">${esc(p.id)}</b> · <b class="num">${vnd(p.amount)}</b>
-          <div style="font-size:11.5px;color:var(--dim)">${esc(p.bankName)} ${esc(p.bankAccountMasked)} · ${esc(p.status)}${p.transferRef ? ' · Ref: ' + esc(p.transferRef) : ''}</div>
+          <div style="font-size:11.5px;color:var(--dim)">${esc(p.bankName)} ${esc(p.bankAccountMasked)} · ${esc(statusVi(p.status))}${p.transferRef ? ' · Ref: ' + esc(p.transferRef) : ''}</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           ${p.status === 'pending' ? `<button class="btn btn-ice btn-xs" type="button" onclick="approvePayoutUI('${esc(p.id)}')">Duyệt</button><button class="btn btn-err btn-xs" type="button" onclick="rejectPayoutUI('${esc(p.id)}')">Từ chối</button>` : ''}
@@ -2878,6 +2942,7 @@ svg.i-lg { width: 22px; height: 22px; }
         status: p.status, transferRef: p.transfer_ref || '', reviewReason: p.review_reason || '',
         createdAt: p.created_at || '', sellerUserId: p.seller_user_id
       }));
+      if (state.isOwner && (admListings || admPayouts || admDisputes)) adminDataLoaded = true;
       if (admDisputes?.items) state.adminDisputes = admDisputes.items.map(d => ({
         id: d.order_id || d.id, disputeId: d.id, title: d.listing_title || d.title || '',
         amount: Number(d.gross_amount ?? d.amount ?? 0), buyerCode: d.buyer_code || '',
@@ -2943,10 +3008,10 @@ svg.i-lg { width: 22px; height: 22px; }
     const apiRaw = $('#cfgApiUrl').value.trim();
     if (apiRaw && !validApiBase(apiRaw)) return toast('API URL bị từ chối: origin không nằm trong allowlist (Worker/GitHub Pages/same-origin/localhost) — không gửi initData tới origin lạ');
     if (liveConnected) return toast('LIVE: cấu hình bank/store do server quản lý (bot_config.env) — không lưu local giả. Đổi API URL (allowlist) bằng nút Kiểm tra kết nối API');
-    state.store.bankName = $('#cfgBankName').value.trim() || 'MB Bank';
-    state.store.bankBin = $('#cfgBankBin').value.trim().replace(/\D/g, '') || '970422';
+    state.store.bankName = $('#cfgBankName').value.trim() || '';
+    state.store.bankBin = $('#cfgBankBin').value.trim().replace(/\D/g, '') || '';
     state.store.bankAccount = $('#cfgBankAcc').value.trim().replace(/[^a-zA-Z0-9]/g, '');
-    state.store.bankOwner = $('#cfgBankOwner').value.trim() || 'HIEN IOS SHOP';
+    state.store.bankOwner = $('#cfgBankOwner').value.trim() || '';
     state.store.adminUsername = $('#cfgAdminUser').value.trim().replace(/^@/, '') || 'hienios210';
     state.store.apiUrl = validApiBase(apiRaw);
     liveConnected = false;
@@ -2962,7 +3027,7 @@ svg.i-lg { width: 22px; height: 22px; }
     state.store.apiUrl = valid;
     try {
       const data = await apiFetch('/api/bootstrap');
-      liveConnected = true;
+      liveConnected = true; bootState = 'live';
       state.isOwner = Boolean(data.isOwner);
       state.maintenance = Boolean(data.maintenance);
       if (Number.isFinite(data.balance)) state.balance = Number(data.balance);
@@ -2983,7 +3048,7 @@ svg.i-lg { width: 22px; height: 22px; }
       save(); updateMeta(); renderOwner(); toast('Kết nối LIVE API thành công!');
     } catch (err) {
       state.store.apiUrl = prevApi;
-      liveConnected = false;
+      liveConnected = false; bootState = 'offline';
       updateMeta();
       toast('Không kết nối được API: ' + err.message);
     }
@@ -2994,7 +3059,7 @@ svg.i-lg { width: 22px; height: 22px; }
     localStorage.removeItem(KEY);
     localStorage.removeItem(OLD_KEY);
     state = deepClone(DEFAULT);
-    liveConnected = false;
+    liveConnected = false; bootState = bootApi ? 'connecting' : 'offline';
     logAudit('Khôi phục', 'Đã reset dữ liệu DEMO về mặc định');
     save(); nav('acc'); toast('Đã khôi phục dữ liệu DEMO');
   };
@@ -3113,7 +3178,7 @@ svg.i-lg { width: 22px; height: 22px; }
     ]).then(([data, mailRes, lstRes]) => {
       if (!data && !mailRes && !lstRes) throw new Error('offline');
       data = data || {};
-      liveConnected = true;
+      liveConnected = true; bootState = 'live';
       state.isOwner = Boolean(data.isOwner);
       state.maintenance = Boolean(data.maintenance);
       if (data.authenticated && Number.isFinite(data.balance)) state.balance = Number(data.balance);
@@ -3134,8 +3199,10 @@ svg.i-lg { width: 22px; height: 22px; }
       const map = { acc: renderAcc, mail: renderMail, home: renderHome, deposit: renderDeposit, orders: renderOrders, sell: renderSell, wallet: renderWallet, owner: renderOwner };
       map[state.tab]?.();
     }).catch(() => {
-      liveConnected = false;
+      liveConnected = false; bootState = 'offline'; // boot fail thật mới hiện OFFLINE
       updateMeta();
+      const _m = { acc: renderAcc, deposit: renderDeposit, owner: renderOwner };
+      _m[state.tab]?.();
     });
   }
   /* ====== RESTOCK / REPORT / DOWNLOAD / REPLACEMENT / REVIEW / VAULT (trong IIFE — dùng apiFetch/toast/esc nội bộ) ====== */
