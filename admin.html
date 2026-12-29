@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>HIEN IOS · Quản trị Admin</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --surface: #fbf9f4;
+    --surface-2: #eae4d8;
+    --ink: #191714;
+    --muted: #665f54;
+    --rule: #d6cfc0;
+    --accent: #b84a2a;
+    --accent-ink: #fbf9f4;
+    --ok: #2c6b49;
+    --warn: #996515;
+    --err: #a42c2c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 14px; line-height: 1.45; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 18px 64px; }
+  header.top {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    padding-bottom: 14px; border-bottom: 1.5px solid var(--ink); flex-wrap: wrap;
+  }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+  .brand span { color: var(--accent); }
+  .top-meta { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--muted); }
+  nav.tabs {
+    display: flex; gap: 22px; overflow-x: auto; padding: 12px 0;
+    border-bottom: 1px solid var(--rule); margin-bottom: 22px;
+  }
+  nav.tabs button {
+    background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 600;
+    color: var(--muted); cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent;
+  }
+  nav.tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+  .panel { display: none; }
+  .panel.on { display: block; }
+  h2 { font-size: 16px; margin: 26px 0 10px; font-weight: 700; letter-spacing: -0.01em; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+  h2:first-child { margin-top: 0; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 20px; padding: 8px 0 18px; }
+  .kpi { border-left: 2px solid var(--rule); padding-left: 12px; }
+  .kpi .lbl { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .kpi .val { font-family: var(--mono); font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .kpi.ok { border-left-color: var(--ok); }
+  .kpi.warn { border-left-color: var(--warn); }
+  .kpi.err { border-left-color: var(--err); }
+  .switches { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 12px 0; }
+  .btn {
+    border: 1px solid var(--ink); background: var(--surface); color: var(--ink);
+    padding: 7px 14px; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn.p { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.p:hover { opacity: 0.92; }
+  .btn.ok { border-color: var(--ok); color: var(--ok); }
+  .btn.err { border-color: var(--err); color: var(--err); }
+  .btn.sm { padding: 4px 10px; font-size: 12px; }
+  .btn.link { border: 0; background: none; padding: 2px 4px; color: var(--muted); text-decoration: underline; }
+  .inp, .sel, .txt {
+    border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+    padding: 7px 10px; font: inherit; font-size: 13px; width: 100%;
+  }
+  .txt { min-height: 110px; font-family: var(--mono); resize: vertical; }
+  .inp:focus, .sel:focus, .txt:focus { outline: none; border-color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 26px; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+  th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; }
+  .mono { font-family: var(--mono); }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 7px; border: 1px solid var(--rule); color: var(--muted); }
+  .tag.ok { border-color: var(--ok); color: var(--ok); }
+  .tag.err { border-color: var(--err); color: var(--err); }
+  .tag.warn { border-color: var(--warn); color: var(--warn); }
+  .table-wrap { overflow-x: auto; }
+  .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .login-box { max-width: 420px; margin: 12vh auto 0; padding: 28px 26px; background: var(--surface); border: 1.5px solid var(--ink); }
+  .login-box h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.02em; }
+  .login-box p { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; background: var(--ink); color: var(--surface);
+    padding: 10px 16px; font-size: 13px; display: none; z-index: 99; max-width: 340px;
+  }
+  .toast.on { display: block; }
+  .chat-drawer {
+    position: fixed; inset: 0 0 0 auto; width: min(460px, 100vw); background: var(--surface);
+    border-left: 1.5px solid var(--ink); display: none; flex-direction: column; z-index: 50;
+  }
+  .chat-drawer.on { display: flex; }
+  .chat-hd { padding: 14px 16px; border-bottom: 1px solid var(--rule); display: flex; justify-content: space-between; align-items: center; }
+  .chat-bd { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { padding: 8px 11px; background: var(--surface-2); border-left: 2px solid var(--rule); max-width: 90%; white-space: pre-wrap; word-break: break-word; }
+  .msg.sys { background: none; border-left-color: var(--warn); font-size: 12px; color: var(--muted); max-width: 100%; }
+  .msg small { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; font-family: var(--mono); }
+  .empty { color: var(--muted); font-size: 13px; padding: 14px 0; }
+  .muted { color: var(--muted); }
+  .inline-edit { display: flex; gap: 6px; align-items: center; }
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login-box">
+  <h1>HIEN IOS <span>Admin</span></h1>
+  <p>Bảng điều khiển web riêng — chỉ mở bằng khóa bí mật Admin (lưu tạm trong phiên trình duyệt, đóng tab tự thoát).</p>
+  <form id="loginForm">
+    <div class="field">
+      <label for="adminKeyIn">Admin Key</label>
+      <input id="adminKeyIn" class="inp mono" type="password" autocomplete="current-password" placeholder="Dán ADMIN_WEB_TOKEN..." required>
+    </div>
+    <div class="field" style="margin-top:14px">
+      <button type="submit" class="btn p" style="width:100%">Đăng nhập quản trị</button>
+    </div>
+    <div id="loginErr" style="color:var(--err);font-size:12.5px;margin-top:8px"></div>
+  </form>
+</div>
+
+<div id="appView" class="wrap" style="display:none">
+  <header class="top">
+    <div class="brand">HIEN IOS <span>Admin</span></div>
+    <div class="top-meta">
+      <span id="connStatus" class="mono">LIVE</span>
+      <button class="btn sm" type="button" onclick="refreshAll()">Làm mới</button>
+      <button class="btn link" type="button" onclick="logout()">Đăng xuất</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="navTabs">
+    <button type="button" data-t="overview" class="on">Tổng quan</button>
+    <button type="button" data-t="stock">Kho &amp; Giá</button>
+    <button type="button" data-t="mail">Mail (Allowlist)</button>
+    <button type="button" data-t="market">Chợ &amp; Tiền</button>
+    <button type="button" data-t="chat">Chat giám sát</button>
+  </nav>
+
+  <!-- 1. TỔNG QUAN -->
+  <section id="tab-overview" class="panel on">
+    <h2>Trạng thái vận hành</h2>
+    <div class="switches" id="switchBar"></div>
+    <div class="kpis" id="kpiGrid"></div>
+
+    <h2>Đơn nạp VietQR đang chờ</h2>
+    <div class="table-wrap" id="pendDepTable"></div>
+  </section>
+
+  <!-- 2. KHO & GIÁ -->
+  <section id="tab-stock" class="panel">
+    <div class="grid2">
+      <div>
+        <h2>Nạp kho Acc (D1 atomic)</h2>
+        <div class="field">
+          <label for="stkPack">Chọn gói</label>
+          <select id="stkPack" class="sel">
+            <option value="49">ACC LV5 (pack 49)</option>
+            <option value="kc">ACC KIM CƯƠNG (pack kc)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="stkLines">Mỗi dòng 1 acc (user|pass hoặc định dạng bất kỳ)</label>
+          <textarea id="stkLines" class="txt" placeholder="user1|pass1&#10;user2|pass2"></textarea>
+        </div>
+        <button class="btn p" type="button" onclick="uploadStock()">Nạp vào kho</button>
+      </div>
+
+      <div>
+        <h2>Đổi giá gói</h2>
+        <div class="field">
+          <label for="price49">Giá ACC LV5 (VNĐ)</label>
+          <div class="inline-edit">
+            <input id="price49" class="inp mono" type="number" min="100" step="100">
+            <button class="btn" type="button" onclick="savePackPrice('49')">Lưu</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="priceKc">Giá ACC KIM CƯƠNG (VNĐ)</label>
+          <div class="inline-edit">
+            <input id="priceKc" class="inp mono" type="number" min="100" step="100">
+            <button class="btn" type="button" onclick="savePackPrice('kc')">Lưu</button>
+          </div>
+        </div>
+
+        <h2>Cộng / trừ số dư người dùng</h2>
+        <div class="field">
+          <label for="balUid">Telegram User ID</label>
+          <input id="balUid" class="inp mono" type="number" placeholder="VD: 6745458501">
+        </div>
+        <div class="field">
+          <label for="balDelta">Số tiền (âm để trừ)</label>
+          <input id="balDelta" class="inp mono" type="number" placeholder="VD: 10000 hoặc -5000">
+        </div>
+        <div class="field">
+          <label for="balReason">Lý do</label>
+          <input id="balReason" class="inp" placeholder="VD: Hỗ trợ nạp bù">
+        </div>
+        <button class="btn" type="button" onclick="adjustBalance()">Cập nhật số dư</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. MAIL ALLOWLIST -->
+  <section id="tab-mail" class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--rule);padding-bottom:6px;margin-bottom:12px">
+      <h2 style="margin:0;border:0;padding:0">Danh sách Mail hiển thị trên Shop &amp; Bot</h2>
+      <div class="row-actions">
+        <button class="btn sm" type="button" onclick="seedMail()">Nạp 16 gói gợi ý (tắt sẵn)</button>
+        <button class="btn sm" type="button" onclick="loadMail()">Tải lại</button>
+      </div>
+    </div>
+    <p class="muted" style="margin:0 0 12px;font-size:12.5px">Bỏ trống <b>Giá cố định</b> để dùng công thức mặc định <code>+28%</code> chính xác tới 1đ. Ví nguồn thấp tự ẩn thành Hết hàng trên shop.</p>
+    <div class="table-wrap" id="mailTable"></div>
+  </section>
+
+  <!-- 4. CHỢ & TIỀN -->
+  <section id="tab-market" class="panel">
+    <h2>Bài đăng Chợ chờ duyệt</h2>
+    <div class="table-wrap" id="lstTable"></div>
+
+    <h2>Tranh chấp đang mở</h2>
+    <div class="table-wrap" id="dspTable"></div>
+
+    <h2>Yêu cầu rút tiền (Payout)</h2>
+    <div class="table-wrap" id="payTable"></div>
+
+    <h2>Nhật ký thao tác (Audit)</h2>
+    <div class="table-wrap" id="audTable"></div>
+  </section>
+
+  <!-- 5. CHAT GIÁM SÁT -->
+  <section id="tab-chat" class="panel">
+    <h2>Hội thoại trong đơn Chợ (Buyer ↔ Seller)</h2>
+    <div class="table-wrap" id="ordChatTable"></div>
+
+    <h2>Hội thoại DM trực tiếp (User ↔ Seller)</h2>
+    <div class="table-wrap" id="dmTable"></div>
+  </section>
+</div>
+
+<aside id="chatDrawer" class="chat-drawer">
+  <div class="chat-hd">
+    <strong id="drawerTitle">Chi tiết hội thoại</strong>
+    <button class="btn sm" type="button" onclick="closeDrawer()">Đóng</button>
+  </div>
+  <div class="chat-bd" id="drawerBody"></div>
+</aside>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  const API_BASE = "https://hien-ios-api.hien-ios-0c2mtn.workers.dev";
+  const TOK_KEY = "hien_admin_web_token";
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const vnd = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
+  let token = sessionStorage.getItem(TOK_KEY) || "";
+  let toastTimer = null;
+
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("on"), 3200);
+  }
+
+  async function api(path, opts = {}) {
+    const headers = { "Content-Type": "application/json", "X-Admin-Token": token, ...(opts.headers || {}) };
+    if (opts.idem) headers["Idempotency-Key"] = opts.idem;
+    const res = await fetch(API_BASE + path, {
+      method: opts.method || "GET",
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 || res.status === 403) {
+      if (path === "/api/admin/overview") throw new Error(data.error || "Khóa Admin không hợp lệ.");
+    }
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function showApp() {
+    $("#loginView").style.display = "none";
+    $("#appView").style.display = "block";
+    refreshAll();
+  }
+  function logout() {
+    token = "";
+    sessionStorage.removeItem(TOK_KEY);
+    $("#appView").style.display = "none";
+    $("#loginView").style.display = "block";
+    $("#adminKeyIn").value = "";
+  }
+  window.logout = logout;
+
+  $("#loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const raw = $("#adminKeyIn").value.trim();
+    if (!raw) return;
+    $("#loginErr").textContent = "Đang kiểm tra...";
+    token = raw;
+    try {
+      await api("/api/admin/overview");
+      sessionStorage.setItem(TOK_KEY, token);
+      $("#loginErr").textContent = "";
+      showApp();
+    } catch (err) {
+      token = "";
+      $("#loginErr").textContent = err.message || "Sai khóa Admin.";
+    }
+  });
+
+  document.querySelectorAll("#navTabs button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#navTabs button").forEach((b) => b.classList.remove("on"));
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("on"));
+      btn.classList.add("on");
+      $("#tab-" + btn.dataset.t).classList.add("on");
+    });
+  });
+
+  async function refreshAll() {
+    $("#connStatus").textContent = "Đang tải...";
+    try {
+      await Promise.all([loadOverview(), loadMail(), loadMarket(), loadChats()]);
+      $("#connStatus").textContent = "LIVE · " + new Date().toLocaleTimeString("vi-VN");
+    } catch (err) {
+      $("#connStatus").textContent = "LỖI";
+      toast(err.message);
+    }
+  }
+  window.refreshAll = refreshAll;
+
+  let curMaint = false, curDep = false;
+  async function loadOverview() {
+    const d = await api("/api/admin/overview");
+    curMaint = Boolean(d.maintenance);
+    curDep = Boolean(d.bankDepositEnabled);
+    const s = d.stats || {};
+    $("#price49").value = s.price49 ?? 1650;
+    $("#priceKc").value = s.priceKc ?? 25000;
+
+    $("#switchBar").innerHTML = `
+      <span class="tag ${curMaint ? "warn" : "ok"}">${curMaint ? "Bảo trì: BẬT" : "Hệ thống: HOẠT ĐỘNG"}</span>
+      <button class="btn sm" type="button" onclick="toggleMaint()">${curMaint ? "Tắt bảo trì" : "Bật bảo trì"}</button>
+      <span class="tag ${curDep ? "ok" : "err"}">${curDep ? "Nạp VietQR: BẬT" : "Nạp VietQR: TẮT"}</span>
+      <button class="btn sm" type="button" onclick="toggleDeposit()">${curDep ? "Tắt nạp QR" : "Bật nạp QR"}</button>
+      <span class="tag ${d.enableMailPurchase ? "ok" : "warn"}">${d.enableMailPurchase ? "Mua Mail tự động: BẬT" : "Mua Mail tự động: TẮT"}</span>
+    `;
+    const srcBal = s.sourceWalletBalance;
+    const srcCls = srcBal === null ? "" : srcBal < 5000 ? "err" : "ok";
+    $("#kpiGrid").innerHTML = [
+      ["Users", s.users, ""],
+      ["Nạp xong", s.doneDeposits, "ok"],
+      ["Tồn LV5", s.stock49, s.stock49 > 0 ? "ok" : "warn"],
+      ["Tồn KC", s.stockKc, s.stockKc > 0 ? "ok" : "warn"],
+      ["Đã bán LV5/KC", `${s.sold49}/${s.soldKc}`, ""],
+      ["Mail đang bật", `${s.mailAllowlistEnabled}/${s.mailAllowlistTotal}`, ""],
+      ["Bài chờ duyệt", s.pendingListings, s.pendingListings > 0 ? "warn" : ""],
+      ["Tranh chấp mở", s.openDisputes, s.openDisputes > 0 ? "err" : ""],
+      ["Payout chờ", s.pendingPayouts, s.pendingPayouts > 0 ? "warn" : ""],
+      ["Ví nguồn Mail", srcBal === null ? "—" : vnd(srcBal), srcCls],
+    ].map(([l, v, c]) => `<div class="kpi ${c}"><div class="lbl">${esc(l)}</div><div class="val">${esc(v)}</div></div>`).join("");
+
+    const deps = d.pendingDeposits || [];
+    $("#pendDepTable").innerHTML = deps.length
+      ? `<table><thead><tr><th>Mã</th><th>User ID</th><th>Số tiền</th><th>Tạo lúc</th><th>Xử lý</th></tr></thead><tbody>` +
+        deps.map((o) => `<tr><td class="mono">${esc(o.code)}</td><td class="mono">${esc(o.user_id)}</td><td class="mono">${vnd(o.amount)}</td><td class="muted">${esc(o.created_at)}</td><td class="row-actions"><button class="btn sm ok" type="button" onclick="actDeposit('${esc(o.code)}','approve')">Duyệt</button><button class="btn sm err" type="button" onclick="actDeposit('${esc(o.code)}','cancel')">Hủy</button></td></tr>`).join("") +
+        `</tbody></table>`
+      : `<p class="empty">Không có đơn nạp nào đang chờ.</p>`;
+  }
+
+  window.toggleMaint = async () => {
+    try { await api("/api/admin/maintenance", { method: "POST", body: { enabled: !curMaint } }); toast("Đã cập nhật bảo trì"); loadOverview(); }
+    catch (e) { toast(e.message); }
+  };
+  window.toggleDeposit = async () => {
+    try { await api("/api/admin/bank-deposit", { method: "POST", body: { enabled: !curDep } }); toast("Đã cập nhật công tắc nạp VietQR (Bot + Mini App đồng bộ ngay)"); loadOverview(); }
+    catch (e) { toast(e.message); }
+  };
+  window.actDeposit = async (code, action) => {
+    if (!confirm(`${action === "approve" ? "Duyệt cộng tiền" : "Hủy"} đơn #${code}?`)) return;
+    try { await api(`/api/admin/deposits/${encodeURIComponent(code)}/action`, { method: "POST", body: { action } }); toast(`Đã xử lý #${code}`); loadOverview(); }
+    catch (e) { toast(e.message); }
+  };
+
+  window.uploadStock = async () => {
+    const pack = $("#stkPack").value;
+    const lines = $("#stkLines").value.trim();
+    if (!lines) return toast("Nhập ít nhất 1 dòng acc");
+    try {
+      const r = await api("/api/admin/stock", { method: "POST", body: { pack, lines } });
+      $("#stkLines").value = "";
+      toast(`Đã nạp ${r.added} dòng (${pack}). Tồn hiện tại: ${r.stockCount}`);
+      loadOverview();
+    } catch (e) { toast(e.message); }
+  };
+  window.savePackPrice = async (pack) => {
+    const price = Number($("#" + (pack === "kc" ? "priceKc" : "price49")).value);
+    if (!price || price < 100) return toast("Giá không hợp lệ");
+    try { await api("/api/admin/packs", { method: "POST", body: { pack, price } }); toast(`Đã lưu giá ${pack}: ${vnd(price)}`); loadOverview(); }
+    catch (e) { toast(e.message); }
+  };
+  window.adjustBalance = async () => {
+    const userId = Number($("#balUid").value);
+    const delta = Number($("#balDelta").value);
+    const reason = $("#balReason").value.trim() || "Admin Web";
+    if (!userId || !delta) return toast("Nhập đủ User ID và số tiền");
+    if (!confirm(`Cập nhật ${delta > 0 ? "+" : ""}${vnd(delta)} cho user ${userId}?`)) return;
+    try {
+      const r = await api("/api/admin/users/balance", { method: "POST", body: { userId, delta, reason } });
+      toast(`Xong! Số dư mới của ${userId}: ${vnd(r.balance)}`);
+      $("#balDelta").value = ""; $("#balReason").value = "";
+    } catch (e) { toast(e.message); }
+  };
+
+  async function loadMail() {
+    const d = await api("/api/admin/mail-allowlist");
+    const items = d.items || [];
+    $("#mailTable").innerHTML = items.length
+      ? `<table><thead><tr><th>#</th><th>Tên hiển thị</th><th>Tag</th><th>Markup</th><th>Giá cố định</th><th>Bật</th><th>Lưu</th></tr></thead><tbody>` +
+        items.map((it, i) => `<tr>
+          <td><input class="inp mono" style="width:54px" id="ml_ord_${i}" type="number" value="${Number(it.sort_order || 0)}"></td>
+          <td><input class="inp" id="ml_nm_${i}" value="${esc(it.display_name || "")}"></td>
+          <td><input class="inp" style="width:120px" id="ml_tg_${i}" value="${esc(it.category_tag || "")}"></td>
+          <td><input class="inp mono" style="width:76px" id="ml_mk_${i}" type="number" step="0.01" placeholder="1.28" value="${it.markup ?? ""}"></td>
+          <td><input class="inp mono" style="width:96px" id="ml_fx_${i}" type="number" placeholder="Tự tính" value="${it.fixed_price ?? ""}"></td>
+          <td style="text-align:center"><input id="ml_en_${i}" type="checkbox" ${it.enabled ? "checked" : ""}></td>
+          <td><button class="btn sm p" type="button" onclick="saveMailRow('${esc(it.variant_id)}',${i})">Lưu</button></td>
+        </tr>`).join("") + `</tbody></table>`
+      : `<p class="empty">Allowlist trống.</p>`;
+  }
+  window.loadMail = loadMail;
+  window.saveMailRow = async (vid, i) => {
+    const mk = $("#ml_mk_" + i).value.trim();
+    const fx = $("#ml_fx_" + i).value.trim();
+    const body = {
+      variant_id: vid,
+      sort_order: Number($("#ml_ord_" + i).value || 0),
+      display_name: $("#ml_nm_" + i).value.trim(),
+      category_tag: $("#ml_tg_" + i).value.trim(),
+      markup: mk === "" ? null : Number(mk),
+      fixed_price: fx === "" ? null : Number(fx),
+      enabled: $("#ml_en_" + i).checked ? 1 : 0,
+    };
+    try { await api("/api/admin/mail-allowlist/update", { method: "POST", body }); toast("Đã lưu gói Mail"); loadOverview(); }
+    catch (e) { toast(e.message); }
+  };
+  window.seedMail = async () => {
+    try { const r = await api("/api/admin/mail-allowlist/seed-suggestions", { method: "POST", body: {} }); toast(`Đã nạp thêm ${r.inserted} gói gợi ý (tắt sẵn)`); loadMail(); }
+    catch (e) { toast(e.message); }
+  };
+
+  async function loadMarket() {
+    const [lst, dsp, pay, aud] = await Promise.all([
+      api("/api/admin/market/listings?status=pending_review"),
+      api("/api/admin/market/disputes?status=open"),
+      api("/api/admin/payouts"),
+      api("/api/admin/market/audit"),
+    ]);
+    const ls = lst.items || [];
+    $("#lstTable").innerHTML = ls.length
+      ? `<table><thead><tr><th>Bài</th><th>Seller</th><th>Giá</th><th>Kho</th><th>Duyệt</th></tr></thead><tbody>` +
+        ls.map((x) => `<tr><td><b>${esc(x.title)}</b><div class="muted">${esc(x.category)}</div></td><td class="mono">${esc(x.sellerCode)}</td><td class="mono">${vnd(x.price)}</td><td class="mono">${esc(x.stock)}</td><td class="row-actions"><button class="btn sm ok" type="button" onclick="reviewLst('${esc(x.id)}','approve')">Duyệt</button><button class="btn sm err" type="button" onclick="reviewLst('${esc(x.id)}','reject')">Từ chối</button></td></tr>`).join("") + `</tbody></table>`
+      : `<p class="empty">Không có bài đăng nào chờ duyệt.</p>`;
+
+    const ds = dsp.items || [];
+    $("#dspTable").innerHTML = ds.length
+      ? `<table><thead><tr><th>Đơn</th><th>Lý do</th><th>Escrow</th><th>Phân xử</th></tr></thead><tbody>` +
+        ds.map((d) => `<tr><td class="mono">${esc(d.order_id)}</td><td><b>${esc(d.reason_code)}</b><div class="muted">${esc(d.explanation)}</div></td><td class="mono">${vnd(d.gross_amount)}</td><td class="row-actions"><button class="btn sm" type="button" onclick="resolveDsp('${esc(d.order_id)}','release_seller',${Number(d.gross_amount || 0)})">Trả Seller</button><button class="btn sm err" type="button" onclick="resolveDsp('${esc(d.order_id)}','refund_buyer',${Number(d.gross_amount || 0)})">Hoàn Buyer</button><button class="btn sm" type="button" onclick="resolveDsp('${esc(d.order_id)}','partial_split',${Number(d.gross_amount || 0)})">Chia</button></td></tr>`).join("") + `</tbody></table>`
+      : `<p class="empty">Không có tranh chấp nào đang mở.</p>`;
+
+    const ps = pay.items || [];
+    $("#payTable").innerHTML = ps.length
+      ? `<table><thead><tr><th>Mã</th><th>Bank</th><th>Số tiền</th><th>Trạng thái</th><th>Xử lý</th></tr></thead><tbody>` +
+        ps.map((p) => {
+          const acts = p.status === "pending"
+            ? `<button class="btn sm ok" type="button" onclick="actPayout('${esc(p.id)}','approve')">Duyệt</button><button class="btn sm err" type="button" onclick="actPayout('${esc(p.id)}','reject')">Từ chối</button>`
+            : p.status === "approved"
+              ? `<button class="btn sm p" type="button" onclick="actPayout('${esc(p.id)}','mark-paid')">Đã CK</button><button class="btn sm err" type="button" onclick="actPayout('${esc(p.id)}','reject')">Từ chối</button>`
+              : `<span class="mono muted">${esc(p.transfer_ref || p.review_reason || "")}</span>`;
+          return `<tr><td class="mono">${esc(p.id)}</td><td>${esc(p.bank_name)} <span class="mono">${esc(p.bank_account_masked)}</span><div class="muted">${esc(p.bank_owner)}</div></td><td class="mono">${vnd(p.amount)}</td><td><span class="tag">${esc(p.status)}</span></td><td class="row-actions">${acts}</td></tr>`;
+        }).join("") + `</tbody></table>`
+      : `<p class="empty">Chưa có yêu cầu rút tiền.</p>`;
+
+    const as = (aud.items || []).slice(0, 25);
+    $("#audTable").innerHTML = as.length
+      ? `<table><thead><tr><th>Thời gian</th><th>Vai</th><th>Hành động</th><th>Mục tiêu</th><th>Lý do</th></tr></thead><tbody>` +
+        as.map((a) => `<tr><td class="mono muted">${esc(a.created_at)}</td><td>${esc(a.actor_role)}</td><td class="mono">${esc(a.action)}</td><td class="mono">${esc(a.target_id)}</td><td>${esc(a.reason || "")}</td></tr>`).join("") + `</tbody></table>`
+      : `<p class="empty">Chưa có log thao tác.</p>`;
+  }
+
+  window.reviewLst = async (id, decision) => {
+    const reason = prompt(decision === "approve" ? "Ghi chú duyệt:" : "Lý do từ chối:", decision === "approve" ? "Đạt chuẩn" : "");
+    if (reason === null) return;
+    try { await api(`/api/admin/market/listings/${encodeURIComponent(id)}/review`, { method: "POST", body: { decision, reason } }); toast("Đã cập nhật bài đăng"); loadMarket(); loadOverview(); }
+    catch (e) { toast(e.message); }
+  };
+  window.resolveDsp = async (oid, resolution, gross) => {
+    let refundBuyerAmount = 0;
+    if (resolution === "partial_split") {
+      const s = prompt(`Số tiền hoàn Buyer (0..${gross}):`, String(Math.floor(gross / 2)));
+      if (s === null) return;
+      refundBuyerAmount = Number(s);
+    }
+    const reason = prompt("Lý do phân xử:") || "";
+    if (reason.length < 3) return toast("Cần ghi lý do >= 3 ký tự");
+    try {
+      await api(`/api/admin/market/orders/${encodeURIComponent(oid)}/resolve`, {
+        method: "POST", idem: `aw-res-${oid}-${Date.now()}`, body: { resolution, refundBuyerAmount, reason },
+      });
+      toast("Đã phân xử tranh chấp"); loadMarket(); loadOverview();
+    } catch (e) { toast(e.message); }
+  };
+  window.actPayout = async (pid, act) => {
+    const body = {};
+    if (act === "mark-paid") {
+      const ref = prompt("Nhập mã giao dịch ngân hàng:");
+      if (!ref || ref.trim().length < 4) return toast("Mã GD tối thiểu 4 ký tự");
+      body.transferRef = ref.trim();
+    } else {
+      body.reason = prompt("Lý do:", act === "approve" ? "Owner approved" : "Không hợp lệ") || "";
+    }
+    try {
+      await api(`/api/admin/payouts/${encodeURIComponent(pid)}/${act}`, {
+        method: "POST", idem: `aw-pay-${pid}-${act}-${Date.now()}`, body,
+      });
+      toast("Đã cập nhật payout"); loadMarket(); loadOverview();
+    } catch (e) { toast(e.message); }
+  };
+
+  async function loadChats() {
+    const [ords, dms] = await Promise.all([
+      api("/api/market/orders?scope=all"),
+      api("/api/admin/dm"),
+    ]);
+    const os = ords.items || [];
+    $("#ordChatTable").innerHTML = os.length
+      ? `<table><thead><tr><th>Đơn</th><th>Sản phẩm</th><th>Buyer / Seller</th><th>Escrow</th><th>Chat</th></tr></thead><tbody>` +
+        os.map((o) => `<tr><td class="mono">${esc(o.id)}</td><td>${esc(o.title)}</td><td class="mono">${esc(o.buyerCode)} ↔ ${esc(o.sellerCode)}</td><td><span class="tag">${esc(o.escrow)}</span></td><td><button class="btn sm" type="button" onclick="openOrdChat('${esc(o.id)}')">Xem tin</button></td></tr>`).join("") + `</tbody></table>`
+      : `<p class="empty">Chưa có đơn Chợ nào.</p>`;
+
+    const ds = dms.items || [];
+    $("#dmTable").innerHTML = ds.length
+      ? `<table><thead><tr><th>Mã</th><th>Cặp chat</th><th>Tin cuối</th><th>Số tin</th><th>Xem</th></tr></thead><tbody>` +
+        ds.map((c) => `<tr><td class="mono">${esc(c.id)}</td><td class="mono">${esc(c.buyer_code)} ↔ ${esc(c.seller_code)}</td><td class="muted">${esc(c.last_message || "")}</td><td class="mono">${esc(c.msg_count || 0)}</td><td><button class="btn sm" type="button" onclick="openDmChat('${esc(c.id)}')">Xem tin</button></td></tr>`).join("") + `</tbody></table>`
+      : `<p class="empty">Chưa có hội thoại DM trực tiếp nào.</p>`;
+  }
+
+  window.openOrdChat = async (oid) => {
+    try {
+      const r = await api(`/api/market/orders/${encodeURIComponent(oid)}/messages?after_id=0`);
+      $("#drawerTitle").textContent = `Chat đơn #${oid}`;
+      const ms = r.messages || [];
+      $("#drawerBody").innerHTML = ms.length
+        ? ms.map((m) => `<div class="msg ${m.senderRole === "system" ? "sys" : ""}">${esc(m.body)}<small>${esc(m.senderLabel)} · ${esc(m.createdAt || "")}${m.contactFlagged ? " · [che liên hệ]" : ""}</small></div>`).join("")
+        : `<p class="empty">Chưa có tin nhắn.</p>`;
+      $("#chatDrawer").classList.add("on");
+    } catch (e) { toast(e.message); }
+  };
+  window.openDmChat = async (cid) => {
+    try {
+      const r = await api(`/api/dm/conversations/${encodeURIComponent(cid)}/messages?after_id=0`);
+      $("#drawerTitle").textContent = `DM #${cid}`;
+      const ms = r.messages || [];
+      $("#drawerBody").innerHTML = ms.length
+        ? ms.map((m) => `<div class="msg">${esc(m.body)}<small>${esc(m.createdAt || "")}${m.contactFlagged ? " · [che liên hệ]" : ""}</small></div>`).join("")
+        : `<p class="empty">Chưa có tin nhắn.</p>`;
+      $("#chatDrawer").classList.add("on");
+    } catch (e) { toast(e.message); }
+  };
+  window.closeDrawer = () => $("#chatDrawer").classList.remove("on");
+
+  if (token) showApp();
+})();
+</script>
+</body>
+</html>
