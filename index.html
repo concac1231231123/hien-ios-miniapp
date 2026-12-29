@@ -807,21 +807,28 @@ svg.i-lg { width: 22px; height: 22px; }
         <div class="fgrid two">
           <div class="field"><label for="sTitle">Tên sản phẩm</label><input class="inp" id="sTitle" placeholder="VD: Prompt kit iOS" oninput="updateSellPreview()"></div>
           <div class="field"><label for="sPrice">Giá bán (VNĐ)</label><input class="inp num" id="sPrice" type="number" min="0" value="49000" oninput="updateSellPreview()"></div>
-          <div class="field"><label for="sStock">Số lượng kho</label><input class="inp num" id="sStock" type="number" min="1" value="10" oninput="updateSellPreview()"></div>
-          <div class="field"><label for="sCat">Nhãn danh mục</label><input class="inp" id="sCat" value="Tài nguyên số" oninput="updateSellPreview()"></div>
-          <div class="field" style="grid-column:1/-1"><label for="sImg">Link ảnh HTTPS (tùy chọn — không dùng SVG, cần Admin duyệt)</label><input class="inp" id="sImg" type="url" placeholder="https://example.com/preview.jpg"></div>
+          <div class="field"><label for="sStock" id="sStockLbl">Số lượng kho</label><input class="inp num" id="sStock" type="number" min="1" value="10" oninput="updateSellPreview()"></div>
+          <div class="field"><label for="sCat">Nhãn danh mục</label><input class="inp" id="sCat" placeholder="Chọn 1 danh mục phía trên" oninput="updateSellPreview()"></div>
+          <div class="field" style="grid-column:1/-1"><label for="sImg">Link ảnh HTTPS (tùy chọn — không dùng SVG, cần Admin duyệt)</label><input class="inp" id="sImg" type="url" placeholder="https://example.com/preview.jpg" oninput="updateSellPreview()"></div>
         </div>
         <div id="sDynFieldsWrap" style="display:none;margin-top:10px">
           <div style="font-size:11.5px;color:var(--dim);margin-bottom:6px">Thông số theo danh mục (tự ẩn liên hệ ngoài sàn)</div>
           <div class="fgrid two" id="sDynFields"></div>
         </div>
         <div class="field" style="margin-top:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">
+            <label style="margin:0">Biến thể / nhiều gói (tùy chọn, tối đa 20)</label>
+            <button class="btn btn-s btn-xs" type="button" onclick="addSellVariant()">+ Thêm biến thể</button>
+          </div>
+          <div id="sVariantsList" style="display:grid;gap:8px"></div>
+        </div>
+        <div class="field" id="sBulkWrap" style="margin-top:10px">
           <label for="sBulkLines">Kho giao tự động TXT (tùy chọn — 1 dòng = 1 tài khoản/key, tối đa 500 dòng)</label>
           <textarea class="txt mono" id="sBulkLines" rows="3" placeholder="key-001&#10;key-002&#10;Để trống nếu giao tay sau khi khách đặt" oninput="updateSellPreview()"></textarea>
           <div id="sBulkCount" style="font-size:11px;color:var(--dim);margin-top:4px"></div>
         </div>
         <div class="fgrid two" style="margin-top:10px">
-          <div class="field"><label for="sDeliveryType">Kiểu giao hàng</label><select class="sel" id="sDeliveryType"><option value="manual">Giao tay</option><option value="auto">Tự động từ kho</option><option value="link">Mở khóa link tải</option></select></div>
+          <div class="field"><label for="sDeliveryType">Kiểu giao hàng</label><select class="sel" id="sDeliveryType" onchange="updateSellPreview()"><option value="manual">Giao tay</option><option value="auto">Tự động từ kho</option><option value="link">Mở khóa link tải</option></select></div>
           <div class="field"><label for="sEta">Thời gian giao</label><input class="inp" id="sEta" placeholder="VD: Giao tay trong 2h"></div>
           <div class="field"><label for="sMaxPer">Giới hạn mua/người (0 = không giới hạn)</label><input class="inp num" id="sMaxPer" type="number" min="0" value="0"></div>
           <div class="field"><label for="sWarranty">Bảo hành (giờ)</label><input class="inp num" id="sWarranty" type="number" min="1" value="24"></div>
@@ -830,15 +837,21 @@ svg.i-lg { width: 22px; height: 22px; }
         </div>
         <div class="field" style="margin-top:10px"><label for="sDesc">Mô tả ngắn</label><textarea class="txt" id="sDesc" placeholder="Nội dung bàn giao và chính sách bảo hành..." oninput="updateSellPreview()"></textarea></div>
         <div id="sPreviewCard" style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02)">
-          <div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:4px">Xem trước thẻ sản phẩm</div>
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
-            <div style="min-width:0">
-              <div id="spTitle" style="font-weight:700;font-size:14px">Tên sản phẩm</div>
-              <div id="spMeta" style="font-size:11.5px;color:var(--dim);margin-top:2px">Tài nguyên số · Giao tay · Kho 10</div>
+          <div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:6px">Xem trước thẻ sản phẩm</div>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <img id="spImg" alt="" style="display:none;width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none">
+            <div style="flex:1;min-width:0">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+                <div style="min-width:0">
+                  <div id="spTitle" style="font-weight:700;font-size:14px">Tên sản phẩm</div>
+                  <div id="spMeta" style="font-size:11.5px;color:var(--dim);margin-top:2px">Chưa chọn danh mục · Giao tay · Kho 10</div>
+                </div>
+                <div id="spPrice" class="num" style="font-weight:700;color:var(--gold,#e6c687);white-space:nowrap">49.000đ</div>
+              </div>
+              <div id="spDesc" style="display:none;font-size:12px;color:var(--muted);margin-top:5px;white-space:pre-line;max-height:54px;overflow:hidden"></div>
+              <div id="spSpecs" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px"></div>
             </div>
-            <div id="spPrice" class="num" style="font-weight:700;color:var(--gold,#e6c687);white-space:nowrap">49.000đ</div>
           </div>
-          <div id="spSpecs" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px"></div>
         </div>
         <button class="btn btn-p btn-blk" id="sSubmitBtn" type="button" style="margin-top:12px" onclick="createListing()">Gửi duyệt lên Chợ</button>
       </div>
@@ -1015,7 +1028,10 @@ svg.i-lg { width: 22px; height: 22px; }
    *   POST /api/deposit/check         -> body: { code }, returns: { ok, status, balance, refNo, approvedAt }
    *   POST /api/deposit/cancel        -> body: { code }, returns: { ok }
    */
-  const KEY = 'hien_ios_v15_live';
+  const _tgUid = (() => {
+    try { const u = window.Telegram?.WebApp?.initDataUnsafe?.user?.id; return u ? String(u) : 'guest'; } catch { return 'guest'; }
+  })();
+  const KEY = 'hien_ios_v15_live_' + _tgUid;
   const OLD_KEY = 'hien_ios_v14_shop';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -2822,24 +2838,103 @@ svg.i-lg { width: 22px; height: 22px; }
     }
     updateSellPreview();
   };
+  let sellVariants = [];
+  window.addSellVariant = () => {
+    if (sellVariants.length >= 20) return toast('Tối đa 20 biến thể');
+    sellVariants.push({ label: '', price: Number($('#sPrice')?.value || 10000), stock: 1, lines: '' });
+    renderSellVariants();
+    updateSellPreview();
+  };
+  window.removeSellVariant = (i) => {
+    sellVariants.splice(i, 1);
+    renderSellVariants();
+    updateSellPreview();
+  };
+  window.updateSellVariant = (i, key, val) => {
+    if (!sellVariants[i]) return;
+    sellVariants[i][key] = key === 'price' || key === 'stock' ? Number(val || 0) : val;
+    if (key === 'lines') {
+      const cnt = new Set(String(val || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean)).size;
+      const stEl = $(`#svStock_${i}`);
+      if (stEl) { stEl.disabled = cnt > 0; if (cnt > 0) { stEl.value = cnt; sellVariants[i].stock = cnt; } }
+    }
+    updateSellPreview();
+  };
+  function renderSellVariants() {
+    const box = $('#sVariantsList'); if (!box) return;
+    const bulkWrap = $('#sBulkWrap'); if (bulkWrap) bulkWrap.style.display = sellVariants.length ? 'none' : '';
+    box.innerHTML = sellVariants.map((v, i) => {
+      const cnt = new Set(String(v.lines || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean)).size;
+      return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;background:rgba(255,255,255,.02)">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <b style="font-size:12px">Gói #${i + 1}</b>
+          <button type="button" class="btn btn-s btn-xs" onclick="removeSellVariant(${i})">Xóa</button>
+        </div>
+        <div class="fgrid two">
+          <input class="inp" placeholder="Tên gói (VD: 1 tháng)" value="${esc(v.label)}" oninput="updateSellVariant(${i},'label',this.value)">
+          <input class="inp num" type="number" min="0" placeholder="Giá (đ)" value="${esc(v.price)}" oninput="updateSellVariant(${i},'price',this.value)">
+          <input class="inp num" id="svStock_${i}" type="number" min="1" placeholder="Tồn kho" value="${cnt > 0 ? cnt : esc(v.stock)}" ${cnt > 0 ? 'disabled' : ''} oninput="updateSellVariant(${i},'stock',this.value)">
+          <textarea class="txt mono" rows="2" placeholder="Kho TXT riêng (tùy chọn, 1 dòng/mục)" oninput="updateSellVariant(${i},'lines',this.value)">${esc(v.lines)}</textarea>
+        </div>
+      </div>`;
+    }).join('');
+  }
   window.updateSellPreview = () => {
     const title = ($('#sTitle')?.value || '').trim() || 'Tên sản phẩm';
-    const price = Math.max(0, Number($('#sPrice')?.value || 0));
+    const desc = ($('#sDesc')?.value || '').trim();
+    const imgRaw = safeImgUrl(($('#sImg')?.value || '').trim());
+    const hasVars = sellVariants.length > 0;
     const bulkRaw = ($('#sBulkLines')?.value || '').trim();
     const bulkLines = bulkRaw ? bulkRaw.split(/\r?\n/).map(x => x.trim()).filter(Boolean) : [];
     const uniqLines = new Set(bulkLines).size;
-    const stock = uniqLines > 0 ? uniqLines : Math.max(1, Number($('#sStock')?.value || 1));
-    const cat = ($('#sCat')?.value || '').trim() || 'Tài nguyên số';
-    const modeLabel = uniqLines > 0 ? 'Giao tự động TXT' : (($('#sDeliveryType')?.value === 'auto') ? 'Tự động' : 'Giao tay');
-    if ($('#sBulkCount')) $('#sBulkCount').textContent = uniqLines > 0 ? `Sẽ nạp ${uniqLines} dòng hợp lệ (tự đặt tồn = ${uniqLines}, giao tự động).` : '';
+
+    // Sync #sStock and #sDeliveryType when bulk TXT or variants drive stock automatically (fixes Muse #3)
+    const stockEl = $('#sStock'), stockLbl = $('#sStockLbl'), dtEl = $('#sDeliveryType'), priceEl = $('#sPrice');
+    let price = Math.max(0, Number(priceEl?.value || 0));
+    let stock = Math.max(1, Number(stockEl?.value || 1));
+    let modeLabel = dtEl?.value === 'auto' ? 'Tự động' : (dtEl?.value === 'link' ? 'Link tải' : 'Giao tay');
+
+    if (hasVars) {
+      const vPrices = sellVariants.map(v => Math.max(0, Number(v.price || 0)));
+      const vStocks = sellVariants.map(v => {
+        const c = new Set(String(v.lines || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean)).size;
+        return c > 0 ? c : Math.max(0, Number(v.stock || 0));
+      });
+      price = Math.min(...vPrices);
+      stock = vStocks.reduce((a, b) => a + b, 0);
+      if (stockEl) { stockEl.value = stock; stockEl.disabled = true; }
+      if (stockLbl) stockLbl.textContent = 'Tổng tồn (từ biến thể)';
+      if (priceEl) priceEl.disabled = true;
+      modeLabel = sellVariants.some(v => String(v.lines || '').trim()) ? `${sellVariants.length} gói · Auto TXT` : `${sellVariants.length} gói · Giao tay`;
+    } else if (uniqLines > 0) {
+      stock = uniqLines;
+      if (stockEl) { stockEl.value = uniqLines; stockEl.disabled = true; }
+      if (stockLbl) stockLbl.textContent = 'Số lượng kho (tự tính TXT)';
+      if (priceEl) priceEl.disabled = false;
+      if (dtEl) { dtEl.value = 'auto'; dtEl.disabled = true; }
+      modeLabel = 'Giao tự động TXT';
+    } else {
+      if (stockEl) stockEl.disabled = false;
+      if (stockLbl) stockLbl.textContent = 'Số lượng kho';
+      if (priceEl) priceEl.disabled = false;
+      if (dtEl) dtEl.disabled = false;
+    }
+
+    const cat = ($('#sCat')?.value || '').trim() || 'Chưa chọn danh mục';
+    if ($('#sBulkCount')) $('#sBulkCount').textContent = (!hasVars && uniqLines > 0) ? `Đã lọc ${uniqLines} dòng hợp lệ (tự khóa tồn = ${uniqLines}, giao tự động).` : '';
     if ($('#spTitle')) $('#spTitle').textContent = title;
     if ($('#spMeta')) $('#spMeta').textContent = `${cat} · ${modeLabel} · Kho ${stock}`;
-    if ($('#spPrice')) $('#spPrice').textContent = price === 0 ? 'Miễn phí' : vnd(price);
+    if ($('#spPrice')) $('#spPrice').textContent = price === 0 ? 'Miễn phí' : ((hasVars ? 'Từ ' : '') + vnd(price));
+    const spImg = $('#spImg');
+    if (spImg) { if (imgRaw) { spImg.src = imgRaw; spImg.style.display = ''; } else { spImg.removeAttribute('src'); spImg.style.display = 'none'; } }
+    const spDesc = $('#spDesc');
+    if (spDesc) { if (desc) { spDesc.textContent = desc.slice(0, 160); spDesc.style.display = ''; } else { spDesc.textContent = ''; spDesc.style.display = 'none'; } }
     const spSpecs = $('#spSpecs');
     if (spSpecs) {
-      const specs = [];
-      $$('#sDynFields [data-dfkey]').forEach(el => { if (el.value.trim()) specs.push(el.value.trim()); });
-      spSpecs.innerHTML = specs.slice(0, 4).map(s => `<span class="badge">${esc(s)}</span>`).join('');
+      const badges = [];
+      $$('#sDynFields [data-dfkey]').forEach(el => { if (el.value.trim()) badges.push(el.value.trim()); });
+      if (hasVars) badges.unshift(`${sellVariants.length} biến thể`);
+      spSpecs.innerHTML = badges.slice(0, 5).map(s => `<span class="badge">${esc(s)}</span>`).join('');
     }
   };
   function renderSell() {
@@ -2986,19 +3081,31 @@ svg.i-lg { width: 22px; height: 22px; }
     p.status = 'archived'; save(); renderSell(); toast('Đã ẩn sản phẩm & trả lại quota');
   };
   window.createListing = async () => {
-    const title = $('#sTitle').value.trim(), price = Math.max(0, Number($('#sPrice').value || 0)), stock = Math.max(1, Number($('#sStock').value || 1)), cat = $('#sCat').value.trim() || 'Khác', desc = $('#sDesc').value.trim(), imgRaw = ($('#sImg')?.value || '').trim();
+    const title = $('#sTitle').value.trim(), price = Math.max(0, Number($('#sPrice').value || 0)), stock = Math.max(1, Number($('#sStock').value || 1)), cat = $('#sCat').value.trim(), desc = $('#sDesc').value.trim(), imgRaw = ($('#sImg')?.value || '').trim();
     const bulkRaw = ($('#sBulkLines')?.value || '').trim();
     const dynamicFields = {};
     $$('#sDynFields [data-dfkey]').forEach(el => { const v = el.value.trim(); if (v) dynamicFields[el.dataset.dfkey] = v; });
+    if (marketCategories.length && !selectedSellCatId) return toast('Vui lòng chọn 1 danh mục ở trên trước khi đăng');
     if (title.length < 3) return toast('Nhập tên sản phẩm (tối thiểu 3 ký tự)');
     if (imgRaw && !safeImgUrl(imgRaw)) return toast('Link ảnh phải dùng HTTPS và không dùng SVG');
     if (liveConnected) {
       try {
-        const payload = { title, price, stock, category: cat, description: desc, imageUrl: imgRaw, deliveryType: bulkRaw ? 'auto' : ($('#sDeliveryType')?.value || 'manual'), deliveryEta: $('#sEta')?.value || '', maxPerBuyer: Number($('#sMaxPer')?.value || 0), warrantyHours: Number($('#sWarranty')?.value || 24), downloadUrl: $('#sDl')?.value || '', postPurchaseNote: $('#sPostNote')?.value || '' };
+        const payload = { title, price, stock, category: cat || 'Sản phẩm khác', description: desc, imageUrl: imgRaw, deliveryType: bulkRaw ? 'auto' : ($('#sDeliveryType')?.value || 'manual'), deliveryEta: $('#sEta')?.value || '', maxPerBuyer: Number($('#sMaxPer')?.value || 0), warrantyHours: Number($('#sWarranty')?.value || 24), downloadUrl: $('#sDl')?.value || '', postPurchaseNote: $('#sPostNote')?.value || '' };
         if (selectedSellCatId) { payload.categoryId = selectedSellCatId; payload.dynamicFields = dynamicFields; }
-        if (bulkRaw) payload.bulkLines = bulkRaw;
+        if (sellVariants.length) {
+          payload.variants = sellVariants.map((v, i) => ({
+            sku: `G${i + 1}`,
+            label: String(v.label || `Gói ${i + 1}`).trim(),
+            price: Math.max(0, Number(v.price || 0)),
+            stock: Math.max(1, Number(v.stock || 1)),
+            lines: String(v.lines || '').trim() || undefined,
+          }));
+        } else if (bulkRaw) {
+          payload.bulkLines = bulkRaw;
+        }
         await apiFetch('/api/market/listings', { method: 'POST', body: payload });
         $('#sTitle').value = ''; $('#sDesc').value = ''; if ($('#sImg')) $('#sImg').value = ''; if ($('#sBulkLines')) $('#sBulkLines').value = '';
+        sellVariants = []; renderSellVariants(); updateSellPreview();
         await refreshLiveMarketplace(); sellSubTab = 'list'; renderSell(); toast('Đã gửi duyệt bài đăng!');
       } catch (err) { toast('Lỗi đăng tin: ' + err.message); }
       return;
