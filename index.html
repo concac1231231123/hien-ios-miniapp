@@ -762,6 +762,7 @@ svg.i-lg { width: 22px; height: 22px; }
         <button type="button" data-ot="dep" onclick="setOrdTab('dep')">Nạp tiền</button>
         <button type="button" data-ot="escrow" onclick="setOrdTab('escrow')">Escrow 24h</button>
       </div>
+      <div style="margin:8px 0"><button class="btn btn-s btn-sm" type="button" onclick="openVault()">Kho cá nhân — Hàng đã mua</button></div>
       <div id="ordList"></div>
     </section>
 
@@ -781,6 +782,14 @@ svg.i-lg { width: 22px; height: 22px; }
           <div class="field"><label for="sStock">Số lượng kho</label><input class="inp num" id="sStock" type="number" min="1" value="10"></div>
           <div class="field"><label for="sCat">Danh mục</label><input class="inp" id="sCat" value="Tài nguyên số"></div>
           <div class="field" style="grid-column:1/-1"><label for="sImg">Link ảnh HTTPS (tùy chọn — không dùng SVG, cần Admin duyệt)</label><input class="inp" id="sImg" type="url" placeholder="https://example.com/preview.jpg"></div>
+        </div>
+        <div class="fgrid two" style="margin-top:10px">
+          <div class="field"><label for="sDeliveryType">Kiểu giao hàng</label><select class="sel" id="sDeliveryType"><option value="manual">Giao tay</option><option value="auto">Tự động từ kho</option><option value="link">Mở khóa link tải</option></select></div>
+          <div class="field"><label for="sEta">Thời gian giao</label><input class="inp" id="sEta" placeholder="VD: Giao tay trong 2h"></div>
+          <div class="field"><label for="sMaxPer">Giới hạn mua/người (0 = không giới hạn)</label><input class="inp num" id="sMaxPer" type="number" min="0" value="0"></div>
+          <div class="field"><label for="sWarranty">Bảo hành (giờ)</label><input class="inp num" id="sWarranty" type="number" min="1" value="24"></div>
+          <div class="field" style="grid-column:1/-1"><label for="sDl">Link tải bí mật (chỉ buyer đã trả tiền thấy qua token)</label><input class="inp" id="sDl" type="url" placeholder="https://drive.google.com/..."></div>
+          <div class="field" style="grid-column:1/-1"><label for="sPostNote">Ghi chú sau khi mua (mật khẩu giải nén, hướng dẫn — chỉ buyer thấy)</label><textarea class="txt" id="sPostNote"></textarea></div>
         </div>
         <div class="field" style="margin-top:10px"><label for="sDesc">Mô tả ngắn</label><textarea class="txt" id="sDesc" placeholder="Nội dung bàn giao và chính sách bảo hành..."></textarea></div>
         <button class="btn btn-p btn-blk" id="sSubmitBtn" type="button" style="margin-top:12px" onclick="createListing()">Gửi duyệt lên Chợ</button>
@@ -984,18 +993,50 @@ svg.i-lg { width: 22px; height: 22px; }
     if (sep > 2) return t.slice(0, Math.min(sep, 6)) + '••••|••••••••';
     return t.slice(0, 4) + '••••••••' + t.slice(-2);
   };
-  const validApiBase = (u, allowExternal = false) => {
+  // Allowlist origin API: CHỈ các origin này mới nhận X-Telegram-Init-Data.
+  // Origin lạ (kể cả HTTPS, kể cả qua ?api= hay ô nhập tay) bị từ chối, không gửi header.
+  // Đổi Worker domain thì sửa danh sách này trong code rồi deploy lại Mini App.
+  const API_ORIGIN_ALLOWLIST = new Set([
+    'https://hien-ios-real-shop.hien-ios-0c2mtn.workers.dev', // Worker API hiện tại
+    'https://concac1231231123.github.io' // GitHub Pages (origin Mini App đã cấu hình)
+  ]);
+  const validApiBase = (u) => {
     if (!u) return '';
     try {
-      const parsed = new URL(u.trim());
+      const parsed = new URL(String(u).trim());
       const clean = parsed.origin + parsed.pathname.replace(/\/+$/, '');
-      if (parsed.origin === location.origin) return clean;
-      if (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) return clean;
-      if (allowExternal && parsed.protocol === 'https:') return clean;
+      if (parsed.origin === location.origin) return clean; // same-origin (API tự host Mini App)
+      if (API_ORIGIN_ALLOWLIST.has(parsed.origin)) return clean;
+      if ((parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+          && (parsed.protocol === 'http:' || parsed.protocol === 'https:')) return clean;
       return '';
     } catch { return ''; }
   };
   const makeCode = () => 'DH' + Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  // Idempotency-Key bền theo intent: 1 intent = 1 key, lưu localStorage (fallback sessionStorage).
+  // Retry/reload/timeout dùng lại đúng key cũ; CHỈ xóa khi server xác nhận thành công.
+  // Intent phải chứa tham số quyết định (pack/qty/listing/order...) để intent khác nhau không trùng key.
+  const IDEM_STORE_KEY = 'hien_idem_v1';
+  const idemRead = () => {
+    try { return JSON.parse(localStorage.getItem(IDEM_STORE_KEY) || '{}') || {}; } catch {}
+    try { return JSON.parse(sessionStorage.getItem(IDEM_STORE_KEY) || '{}') || {}; } catch {}
+    return {};
+  };
+  const idemWrite = (m) => {
+    try { localStorage.setItem(IDEM_STORE_KEY, JSON.stringify(m)); return; } catch {}
+    try { sessionStorage.setItem(IDEM_STORE_KEY, JSON.stringify(m)); } catch {}
+  };
+  const idemHash = (v) => { let h = 5381; const t = String(v); for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(36); };
+  const idemFor = (intent) => {
+    const m = idemRead();
+    if (!m[intent]) {
+      const rand = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+      m[intent] = String(intent).split(':')[0].toUpperCase() + '-' + rand;
+      idemWrite(m);
+    }
+    return m[intent];
+  };
+  const idemClear = (intent) => { const m = idemRead(); if (intent in m) { delete m[intent]; idemWrite(m); } };
   const makeDemoStock = (pack, count, startIdx = 1) => Array.from({ length: count }, (_, i) => {
     const n = String(startIdx + i).padStart(3, '0');
     const tag = pack === 'kc' ? 'KC' : 'LV5';
@@ -1041,6 +1082,7 @@ svg.i-lg { width: 22px; height: 22px; }
     sellerProfile: { publicCode: 'S-USER', shopName: 'Shop của bạn', level: 1, quotaLimit: 1, status: 'active' },
     payouts: [],
     disputes: [],
+    adminListings: [], adminPayouts: [], adminDisputes: [],
     unreadMap: {},
     balance: 0, escrowHeld: 0, maintenance: false,
     botStats: { users: 0, orders: 0, sold49: 0, soldKc: 0 },
@@ -1113,12 +1155,13 @@ svg.i-lg { width: 22px; height: 22px; }
 
   // Auto-use same-origin backend when hosted by miniapp_api.py (or ?api= for same-origin/localhost)
   const qs = new URLSearchParams(location.search);
-  const qsApi = validApiBase(qs.get('api') || '', false);
+  const qsApi = validApiBase(qs.get('api') || ''); // ?api= chỉ nhận origin trong allowlist
   const sameOriginApi = (location.protocol === 'http:' || location.protocol === 'https:') && !location.hostname.endsWith('.github.io') ? location.origin : '';
-  const bootApi = qsApi || sameOriginApi;
+  const githubApi = location.hostname.endsWith('.github.io') ? 'https://hien-ios-real-shop.hien-ios-0c2mtn.workers.dev' : '';
+  const bootApi = qsApi || sameOriginApi || githubApi;
   if (bootApi) state.store.apiUrl = bootApi;
 
-  const isLive = () => Boolean(validApiBase(state.store.apiUrl, true));
+  const isLive = () => Boolean(validApiBase(state.store.apiUrl));
   let liveConnected = false;
 
   // Telegram WebApp integration (UI context only — NEVER trust initDataUnsafe for auth/balance!)
@@ -1159,26 +1202,81 @@ svg.i-lg { width: 22px; height: 22px; }
   };
 
   // Optional Live API Client (45s timeout on purchase endpoints to prevent double-spend retry)
-  async function apiFetch(path, opts = {}) {
-    const base = validApiBase(state.store.apiUrl, true);
-    if (!base) throw new Error('Chưa cấu hình API URL hợp lệ (cần HTTPS hoặc same-origin).');
+  // Worker adapter: Worker API không có /api/bootstrap kiểu bot và không nhận header
+  // X-Telegram-Init-Data (CORS preflight sẽ fail). Nó dùng POST /api/auth/initdata
+  // {initData} -> Bearer token, catalog công khai /api/mail/catalog + /api/products.
+  let workerToken = '';
+  try { workerToken = localStorage.getItem('hien_worker_token') || ''; } catch {}
+  const isWorkerBase = (base) => { try { return new URL(base).hostname.endsWith('.workers.dev'); } catch { return false; } };
+  async function rawFetch(base, path, opts = {}) {
     const ctrl = new AbortController();
     const timeoutMs = opts.timeoutMs || (path.includes('/buy') || path.includes('/orders') ? 45000 : 15000);
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
-      if (TG?.initData) headers['X-Telegram-Init-Data'] = TG.initData;
       if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
       const res = await fetch(base + path, {
-        method: opts.method || 'GET',
-        headers,
-        body: opts.body ? JSON.stringify(opts.body) : undefined,
-        signal: ctrl.signal
+        method: opts.method || 'GET', headers,
+        body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ctrl.signal
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
       return data;
     } finally { clearTimeout(timer); }
+  }
+  async function ensureWorkerAuth(base) {
+    if (workerToken || !TG?.initData) return workerToken;
+    try {
+      const r = await rawFetch(base, '/api/auth/initdata', { method: 'POST', body: { initData: TG.initData } });
+      if (r.token) { workerToken = r.token; try { localStorage.setItem('hien_worker_token', workerToken); } catch {} }
+      if (r.is_owner !== undefined) state.isOwner = Boolean(r.is_owner);
+    } catch { /* initData replay/hết hạn: giữ token cũ nếu có, catalog công khai vẫn xem được */ }
+    return workerToken;
+  }
+  const mapWorkerProduct = (p) => ({
+    id: String(p.id), title: p.title || '', desc: p.description || '', price: Number(p.original_price ?? p.price ?? 0),
+    ...(p.discount_price != null && Number(p.discount_price) < Number(p.original_price ?? p.price) ? { sale: Number(p.discount_price) } : {}),
+    stock: Number(p.stock ?? 0), sold: Number(p.sold ?? 0), seller: p.seller_alias || 'Seller',
+    cat: p.category || 'all', status: 'approved', auto: p.delivery_mode === 'auto',
+    deliveryType: p.delivery_mode === 'link' ? 'link' : (p.delivery_mode || 'manual'),
+    image: p.image || '', art: 'a-zinc', icon: 'layers'
+  });
+  async function workerFetch(base, path, opts = {}) {
+    if (path === '/api/bootstrap') {
+      await ensureWorkerAuth(base);
+      const [bal, mail, prods] = await Promise.all([
+        workerToken ? rawFetch(base, '/api/me/balance', { headers: { Authorization: 'Bearer ' + workerToken } }).catch(() => null) : Promise.resolve(null),
+        rawFetch(base, '/api/mail/catalog').catch(() => null),
+        rawFetch(base, '/api/products').catch(() => null)
+      ]);
+      if (!mail && !prods && !bal) throw new Error('Worker API không phản hồi');
+      return {
+        authenticated: Boolean(bal), balance: bal ? Number(bal.available ?? 0) : 0,
+        escrowHeld: bal ? Number(bal.escrow_held ?? 0) : 0, isOwner: Boolean(state.isOwner),
+        maintenance: false, packs: {}, stats: {},
+        mailItems: mail?.items || [], productItems: (prods?.items || prods?.products || []).map(mapWorkerProduct)
+      };
+    }
+    if (path === '/api/mail/catalog') {
+      const r = await rawFetch(base, path);
+      return { ...r, source: 'live', items: (r.items || []).map(m => ({ ...m, tag: m.tag || m.desc || '' })) };
+    }
+    if (path === '/api/market/listings' && (!opts.method || opts.method === 'GET')) {
+      const r = await rawFetch(base, '/api/products');
+      return { items: (r.items || r.products || []).map(mapWorkerProduct) };
+    }
+    await ensureWorkerAuth(base);
+    const headers = { ...(opts.headers || {}) };
+    if (workerToken) headers.Authorization = 'Bearer ' + workerToken;
+    return rawFetch(base, path, { ...opts, headers });
+  }
+  async function apiFetch(path, opts = {}) {
+    const base = validApiBase(state.store.apiUrl);
+    if (!base) throw new Error('API URL không nằm trong allowlist origin — từ chối gửi initData tới origin lạ.');
+    if (isWorkerBase(base)) return workerFetch(base, path, opts);
+    const headers = { ...(opts.headers || {}) };
+    if (TG?.initData) headers['X-Telegram-Init-Data'] = TG.initData;
+    return rawFetch(base, path, { ...opts, headers });
   }
 
   // Busy guards (prevent double submission)
@@ -1382,6 +1480,7 @@ svg.i-lg { width: 22px; height: 22px; }
       ai: renderAi, owner: renderOwner
     };
     map[p]?.();
+    if (p === 'owner' && liveConnected) refreshLiveMarketplace().then(() => { if (state.tab === 'owner') renderOwner(); });
     updateMeta();
     targetNavPill();
     const isl = $('#island');
@@ -1521,11 +1620,13 @@ svg.i-lg { width: 22px; height: 22px; }
       if (state.maintenance) return toast('Hệ thống đang bảo trì');
 
       if (liveConnected) {
+        const intent = `buy:${p.id}:${qty}`;
         const res = await apiFetch('/api/buy', {
           method: 'POST',
-          idempotencyKey: makeCode(),
+          idempotencyKey: idemFor(intent),
           body: { pack: p.id, qty }
         });
+        idemClear(intent);
         state.balance = Number(res.balance ?? state.balance);
         if (state.packs[p.id]) state.packs[p.id].stockCount = Math.max(0, getPackStock(p.id) - qty);
         const accounts = Array.isArray(res.accounts) ? res.accounts : [];
@@ -1719,7 +1820,7 @@ svg.i-lg { width: 22px; height: 22px; }
       let ord;
       if (liveConnected) {
         const res = await apiFetch('/api/deposit', {
-          method: 'POST', idempotencyKey: makeCode(), body: { amount }
+          method: 'POST', idempotencyKey: idemFor(`deposit:${amount}`), body: { amount }
         });
         ord = {
           code: res.code, amount: Number(res.amount || amount), status: 'pending',
@@ -1826,7 +1927,8 @@ svg.i-lg { width: 22px; height: 22px; }
     const ep = p.sale ?? p.price;
     openSheet(`<div class="sheet-top"><h3>${esc(p.title)}</h3><button class="btn btn-s btn-sm" type="button" onclick="closeSheet()">${ICONS.close}</button></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
-        <span class="badge ok">${p.auto ? 'Giao tự động' : 'Giao thủ công'}</span>
+        <span class="badge ok">${p.deliveryType === 'link' ? 'Mở khóa link tải' : p.auto ? 'Giao tự động' : 'Giao tay'}${p.deliveryEta ? ' · ' + esc(p.deliveryEta) : ''}</span>
+        ${p.maxPerBuyer ? `<span class="badge">Tối đa ${p.maxPerBuyer}/người</span>` : ''}
         <span class="badge num">Còn ${p.stock}</span>
         <span class="badge">${esc(p.seller)}</span>
       </div>
@@ -1835,6 +1937,10 @@ svg.i-lg { width: 22px; height: 22px; }
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <button class="btn btn-s" type="button" onclick="addCart('${esc(p.id)}');closeSheet()">Thêm giỏ</button>
         <button class="btn btn-p" type="button" onclick="addCart('${esc(p.id)}');closeSheet();nav('cart')">Mua ngay</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+        ${p.stock <= 0 ? `<button class="btn btn-s btn-sm" type="button" onclick="restockAlert('${esc(p.id)}')">Nhận thông báo khi có hàng lại</button>` : ''}
+        <button class="btn btn-s btn-sm" type="button" onclick="reportListing('${esc(p.id)}')">Báo cáo bài đăng</button>
       </div>`);
   };
 
@@ -1987,11 +2093,13 @@ svg.i-lg { width: 22px; height: 22px; }
     try {
       if (liveConnected) {
         if (!m.productId) return toast('Danh mục Mail LIVE chưa đồng bộ, không thể mua DEMO trong phiên LIVE.');
+        const intent = `mail:${sku}:${qty}`;
         const res = await apiFetch('/api/mail/buy', {
           method: 'POST',
-          idempotencyKey: makeCode() + '-' + sku,
+          idempotencyKey: idemFor(intent),
           body: { productId: m.productId, variantId: m.variantId || '', quantity: qty }
         });
+        idemClear(intent);
         state.balance = Number(res.balance ?? state.balance - total);
         m.stock = Math.max(0, m.stock - qty);
         const ord = {
@@ -2051,26 +2159,69 @@ svg.i-lg { width: 22px; height: 22px; }
   };
   window.clearCart = () => { state.cart = []; state.coupon = null; save(); updateMeta(); renderCart(); };
   window.applyCoupon = () => {
+    if (liveConnected) return toast('Coupon chưa được API LIVE hỗ trợ — không áp dụng giảm giá giả khi thanh toán thật');
     const code = ($('#cpIn')?.value || '').trim().toUpperCase();
     const c = state.coupons.find(x => x.code === code);
     if (!c) return toast('Không tìm thấy mã (thử HIEN20)');
     state.coupon = c; save(); renderCart(); toast('Đã áp dụng ' + code);
   };
-  window.checkout = () => {
+  window.checkout = async () => {
     if (state.maintenance) return toast('Hệ thống đang bảo trì');
+    if (!state.cart.length) return toast('Giỏ hàng đang trống');
+    if (liveConnected) {
+      // LIVE: gọi API thật từng item POST /api/market/orders. Không trừ balance local giả,
+      // không tạo order giả. Item lỗi giữ lại trong giỏ + báo rõ; item thành công mới gỡ khỏi giỏ
+      // và mới xóa idempotency-key của intent đó (retry item lỗi dùng lại đúng key cũ).
+      if (locks.mkt) return;
+      locks.mkt = true;
+      const items = [...state.cart];
+      const failed = [];
+      let okCount = 0;
+      try {
+        for (const it of items) {
+          const intent = `checkout:${it.id}:${it.qty}`;
+          try {
+            const res = await apiFetch('/api/market/orders', {
+              method: 'POST',
+              idempotencyKey: idemFor(intent),
+              body: { listingId: it.id, qty: it.qty }
+            });
+            idemClear(intent);
+            okCount++;
+            if (Number.isFinite(res.balance)) state.balance = Number(res.balance);
+            state.cart = state.cart.filter(x => x.id !== it.id);
+          } catch (err) {
+            failed.push(`${it.title}: ${err.message}`);
+          }
+        }
+        if (state.coupon) { state.coupon = null; }
+        save(); updateMeta(); renderCart();
+        await refreshLiveMarketplace();
+        if (okCount && !failed.length) {
+          toast(`Thanh toán LIVE thành công ${okCount} sản phẩm — tiền đã vào Escrow trên server`);
+          state.ordTab = 'escrow'; nav('orders');
+        } else if (okCount) {
+          toast(`LIVE: ${okCount} thành công, ${failed.length} lỗi (giữ trong giỏ để thử lại): ${failed.join(' | ')}`);
+        } else {
+          toast('Thanh toán LIVE thất bại: ' + failed.join(' | '));
+        }
+      } finally { locks.mkt = false; }
+      return;
+    }
+    // DEMO (chưa kết nối API): mô phỏng local, ghi rõ DEMO — không phải thanh toán thật.
     const sub = state.cart.reduce((a, x) => a + x.price * x.qty, 0);
     const disc = state.coupon ? Math.round(sub * state.coupon.pct / 100) : 0;
     const total = Math.max(0, sub - disc);
-    if (state.balance < total) return toast('Số dư ví không đủ');
+    if (state.balance < total) return toast('[DEMO] Số dư ví mô phỏng không đủ');
     state.balance -= total; state.escrowHeld += total;
     state.cart.forEach(it => {
-      const id = 'ORD' + Math.random().toString(36).slice(2, 9).toUpperCase();
-      state.orders.unshift({ id, title: it.title, amount: it.price * it.qty, qty: it.qty, escrow: 'held', payload: 'HIEN-KEY-' + id, created: Date.now() });
+      const id = 'DEMO-ORD' + Math.random().toString(36).slice(2, 9).toUpperCase();
+      state.orders.unshift({ id, title: '[DEMO] ' + it.title, amount: it.price * it.qty, qty: it.qty, escrow: 'held', payload: 'DEMO-KEY-' + id, created: Date.now() });
     });
-    state.ledger.unshift({ title: 'Thanh toán giỏ hàng', ref: 'ESCROW', amount: -total, time: 'Vừa xong' });
-    logAudit('Tạo đơn Chợ', 'Tổng ' + vnd(total));
+    state.ledger.unshift({ title: '[DEMO] Thanh toán giỏ hàng mô phỏng', ref: 'DEMO-ESCROW', amount: -total, time: 'Vừa xong' });
+    logAudit('[DEMO] Tạo đơn Chợ mô phỏng', 'Tổng ' + vnd(total));
     state.cart = []; state.coupon = null;
-    save(); toast('Thanh toán thành công');
+    save(); toast('[DEMO] Thanh toán mô phỏng thành công — chưa kết nối API, không có giao dịch thật');
     state.ordTab = 'escrow'; nav('orders');
   };
 
@@ -2158,6 +2309,9 @@ svg.i-lg { width: 22px; height: 22px; }
             ${role === 'seller' && o.escrow === 'held' && o.orderStatus !== 'fulfilled' ? `<button class="btn btn-ice btn-sm" type="button" onclick="openFulfillSheet('${esc(o.id)}')">Giao hàng</button>` : ''}
             ${role === 'buyer' && o.escrow === 'held' ? `<button class="btn btn-ok btn-sm" type="button" onclick="confirmOrd('${esc(o.id)}')">Xác nhận</button>` : ''}
             ${o.escrow === 'held' ? `<button class="btn btn-err btn-sm" type="button" onclick="openDisputeSheet('${esc(o.id)}')">Khiếu nại</button>` : ''}
+            ${role === 'buyer' && o.downloadToken ? `<button class="btn btn-ice btn-sm" type="button" onclick="downloadOrder('${esc(o.id)}','${esc(o.downloadToken)}')">Tải hàng</button>` : ''}
+            ${role === 'seller' && ['paid_escrow','fulfilled','disputed'].includes(o.orderStatus) ? `<button class="btn btn-s btn-sm" type="button" onclick="replacementOrder('${esc(o.id)}')">Gửi hàng đổi</button>` : ''}
+            ${role === 'buyer' && o.orderStatus === 'completed' ? `<button class="btn btn-s btn-sm" type="button" onclick="reviewOrder('${esc(o.id)}')">Đánh giá</button>` : ''}
           </div>
         </div>
       </div>`;
@@ -2168,7 +2322,9 @@ svg.i-lg { width: 22px; height: 22px; }
     if (o.escrow !== 'held') return toast('Không thể giải ngân đơn đang tranh chấp hoặc đã hoàn tất');
     if (liveConnected) {
       try {
-        await apiFetch(`/api/market/orders/${encodeURIComponent(id)}/confirm`, { method: 'POST', idempotencyKey: 'CNF-' + makeCode(), body: {} });
+        const intent = `confirm:${id}`;
+        await apiFetch(`/api/market/orders/${encodeURIComponent(id)}/confirm`, { method: 'POST', idempotencyKey: idemFor(intent), body: {} });
+        idemClear(intent);
         await refreshLiveMarketplace();
         renderOrders(); toast('Đã xác nhận hoàn tất & giải ngân 80/20');
       } catch (err) { toast('Lỗi xác nhận: ' + err.message); }
@@ -2220,9 +2376,11 @@ svg.i-lg { width: 22px; height: 22px; }
     if (explanation.length < 5) return toast('Vui lòng mô tả tối thiểu 5 ký tự');
     if (liveConnected) {
       try {
+        const intent = `dispute:${id}:${reasonCode}:${requestedRemedy}`;
         await apiFetch(`/api/market/orders/${encodeURIComponent(id)}/dispute`, {
-          method: 'POST', idempotencyKey: 'DSP-' + makeCode(), body: { reasonCode, requestedRemedy, explanation }
+          method: 'POST', idempotencyKey: idemFor(intent), body: { reasonCode, requestedRemedy, explanation }
         });
+        idemClear(intent);
         await refreshLiveMarketplace();
         closeSheet(); renderOrders(); toast('Đã mở khiếu nại & tạm dừng Escrow');
       } catch (err) { toast('Lỗi khiếu nại: ' + err.message); }
@@ -2407,7 +2565,7 @@ svg.i-lg { width: 22px; height: 22px; }
     if (imgRaw && !safeImgUrl(imgRaw)) return toast('Link ảnh phải dùng HTTPS và không dùng SVG');
     if (liveConnected) {
       try {
-        await apiFetch('/api/market/listings', { method: 'POST', body: { title, price, stock, category: cat, description: desc, imageUrl: imgRaw } });
+        await apiFetch('/api/market/listings', { method: 'POST', body: { title, price, stock, category: cat, description: desc, imageUrl: imgRaw, deliveryType: $('#sDeliveryType')?.value || 'manual', deliveryEta: $('#sEta')?.value || '', maxPerBuyer: Number($('#sMaxPer')?.value || 0), warrantyHours: Number($('#sWarranty')?.value || 24), downloadUrl: $('#sDl')?.value || '', postPurchaseNote: $('#sPostNote')?.value || '' } });
         $('#sTitle').value = ''; $('#sDesc').value = ''; if ($('#sImg')) $('#sImg').value = '';
         await refreshLiveMarketplace(); sellSubTab = 'list'; renderSell(); toast('Đã gửi duyệt bài đăng & ảnh!');
       } catch (err) { toast('Lỗi đăng tin: ' + err.message); }
@@ -2456,7 +2614,9 @@ svg.i-lg { width: 22px; height: 22px; }
     if (!bankName || bankAccount.length < 6 || bankOwner.length < 2) return toast('Nhập đủ ngân hàng, STK và chủ tài khoản');
     if (liveConnected) {
       try {
-        const res = await apiFetch('/api/payouts', { method: 'POST', idempotencyKey: 'PAY-' + makeCode(), body: { amount: v, bankName, bankAccount, bankOwner } });
+        const intent = `payout:${v}:${idemHash(bankName + '|' + bankAccount + '|' + bankOwner)}`;
+        const res = await apiFetch('/api/payouts', { method: 'POST', idempotencyKey: idemFor(intent), body: { amount: v, bankName, bankAccount, bankOwner } });
+        idemClear(intent);
         state.balance = Number(res.balance ?? state.balance - v);
         await refreshLiveMarketplace();
         $('#payAmt').value = ''; $('#payAcc').value = ''; save(); updateMeta(); renderWallet(); toast('Đã gửi yêu cầu rút (tạm giữ)');
@@ -2516,7 +2676,7 @@ svg.i-lg { width: 22px; height: 22px; }
   /* ====== 10. ADMIN CONTROL PANEL ====== */
   function renderOwner() {
     $('#maintBtn').textContent = 'Bảo trì: ' + (state.maintenance ? 'Bật' : 'Tắt');
-    const disps = state.orders.filter(o => o.escrow === 'disputed');
+    const disps = liveConnected ? (state.adminDisputes || []).filter(o => o.status === 'open') : state.orders.filter(o => o.escrow === 'disputed');
     const totalStock = getPackStock('49') + getPackStock('kc');
     $('#ownerKpis').innerHTML = `
       <div class="surface kpi" style="--i:0"><span>Thành viên (DB)</span><b class="num">${Number(state.botStats.users || 0).toLocaleString('vi-VN')}</b></div>
@@ -2541,7 +2701,9 @@ svg.i-lg { width: 22px; height: 22px; }
           <div style="font-size:11.5px;color:var(--dim)">${esc(o.createdAt)} · ${esc(o.status)}</div>
         </div>
         <div style="display:flex;gap:6px">
-          ${o.status === 'pending'
+          ${liveConnected
+            ? '<span class="badge warn">Đơn của bạn — duyệt qua bot/Discord (API chưa có admin deposits)</span>'
+            : o.status === 'pending'
             ? `<button class="btn btn-ok btn-xs" type="button" onclick="checkDepositOrder('${esc(o.code)}').then(()=>renderOwner())">Duyệt</button><button class="btn btn-err btn-xs" type="button" onclick="cancelDepositOrder('${esc(o.code)}').then(()=>renderOwner())">Hủy</button>`
             : `<span class="badge ${o.status === 'done' ? 'ok' : 'err'}">${o.status === 'done' ? 'Đã duyệt' : 'Đã hủy'}</span>`}
         </div>
@@ -2555,7 +2717,7 @@ svg.i-lg { width: 22px; height: 22px; }
     $('#cfgApiUrl').value = state.store.apiUrl || '';
 
     $('#adminModerationList').innerHTML = (() => {
-      const pend = state.products.filter(p => p.status === 'pending_review');
+      const pend = liveConnected ? (state.adminListings || []) : state.products.filter(p => p.status === 'pending_review');
       return pend.length ? pend.map(p => {
         const safeImg = safeImgUrl(p.pendingImageUrl);
         return `<div class="row" style="align-items:flex-start;flex-wrap:wrap">
@@ -2578,7 +2740,8 @@ svg.i-lg { width: 22px; height: 22px; }
         <div style="display:flex;gap:4px">${[1,2,3,4,5].map(lv => `<button type="button" class="btn ${state.sellerProfile.level === lv ? 'btn-p' : 'btn-s'} btn-xs" onclick="setDemoSellerLevel(${lv})">C${lv} (${QUOTA_BY_LEVEL[lv]})</button>`).join('')}</div>
       </div>`;
 
-    $('#adminPayoutList').innerHTML = (state.payouts || []).length ? state.payouts.map(p => `
+    const adminPays = liveConnected ? (state.adminPayouts || []) : (state.payouts || []);
+    $('#adminPayoutList').innerHTML = adminPays.length ? adminPays.map(p => `
       <div class="row" style="flex-wrap:wrap">
         <div>
           <b class="mono">${esc(p.id)}</b> · <b class="num">${vnd(p.amount)}</b>
@@ -2599,10 +2762,11 @@ svg.i-lg { width: 22px; height: 22px; }
   window.renderOwner = renderOwner;
 
   window.setDemoSellerLevel = (lv) => {
+    if (liveConnected) return toast('LIVE: đổi cấp seller cần PATCH /api/admin/sellers/{user_id} cho seller đích — UI chưa có ô chọn seller, không sửa local giả');
     state.sellerProfile.level = lv;
     state.sellerProfile.quotaLimit = QUOTA_BY_LEVEL[lv] || 1;
     logAudit('Đổi cấp Seller', `Level ${lv} → Quota ${state.sellerProfile.quotaLimit}`);
-    save(); renderOwner(); toast(`Đã đổi sang Cấp ${lv} (quota ${state.sellerProfile.quotaLimit})`);
+    save(); renderOwner(); toast(`[DEMO] Đã đổi sang Cấp ${lv} (quota ${state.sellerProfile.quotaLimit})`);
   };
   window.reviewListing = async (id, decision) => {
     if (liveConnected) {
@@ -2620,7 +2784,7 @@ svg.i-lg { width: 22px; height: 22px; }
   };
   window.approvePayoutUI = async (id) => {
     if (liveConnected) {
-      try { await apiFetch(`/api/admin/payouts/${encodeURIComponent(id)}/approve`, { method: 'POST', idempotencyKey: 'AP-' + makeCode(), body: { reason: 'Owner approved' } }); await refreshLiveMarketplace(); renderOwner(); toast('Đã duyệt (chờ CK)'); }
+      try { const intent = `admin-approve-payout:${id}`; await apiFetch(`/api/admin/payouts/${encodeURIComponent(id)}/approve`, { method: 'POST', idempotencyKey: idemFor(intent), body: { reason: 'Owner approved' } }); idemClear(intent); await refreshLiveMarketplace(); renderOwner(); toast('Đã duyệt (chờ CK)'); }
       catch (err) { toast('Lỗi: ' + err.message); }
       return;
     }
@@ -2629,7 +2793,7 @@ svg.i-lg { width: 22px; height: 22px; }
   };
   window.rejectPayoutUI = async (id) => {
     if (liveConnected) {
-      try { await apiFetch(`/api/admin/payouts/${encodeURIComponent(id)}/reject`, { method: 'POST', idempotencyKey: 'RJ-' + makeCode(), body: { reason: 'Thông tin CK chưa khớp' } }); await refreshLiveMarketplace(); renderOwner(); toast('Đã từ chối & hoàn ví'); }
+      try { const intent = `admin-reject-payout:${id}`; await apiFetch(`/api/admin/payouts/${encodeURIComponent(id)}/reject`, { method: 'POST', idempotencyKey: idemFor(intent), body: { reason: 'Thông tin CK chưa khớp' } }); idemClear(intent); await refreshLiveMarketplace(); renderOwner(); toast('Đã từ chối & hoàn ví'); }
       catch (err) { toast('Lỗi: ' + err.message); }
       return;
     }
@@ -2647,7 +2811,7 @@ svg.i-lg { width: 22px; height: 22px; }
     const ref = ($('#trRef')?.value || '').trim();
     if (ref.length < 4) return toast('Nhập mã giao dịch tối thiểu 4 ký tự');
     if (liveConnected) {
-      try { await apiFetch(`/api/admin/payouts/${encodeURIComponent(id)}/mark-paid`, { method: 'POST', idempotencyKey: 'PD-' + makeCode(), body: { transferRef: ref } }); await refreshLiveMarketplace(); closeSheet(); renderOwner(); toast('Đã đánh dấu đã chuyển!'); }
+      try { const intent = `admin-mark-paid:${id}:${idemHash(ref)}`; await apiFetch(`/api/admin/payouts/${encodeURIComponent(id)}/mark-paid`, { method: 'POST', idempotencyKey: idemFor(intent), body: { transferRef: ref } }); idemClear(intent); await refreshLiveMarketplace(); closeSheet(); renderOwner(); toast('Đã đánh dấu đã chuyển!'); }
       catch (err) { toast('Lỗi: ' + err.message); }
       return;
     }
@@ -2657,7 +2821,7 @@ svg.i-lg { width: 22px; height: 22px; }
     save(); closeSheet(); renderOwner(); toast('Đã đánh dấu Đã chuyển');
   };
   window.resolveDisputeSheet = (id) => {
-    const o = state.orders.find(x => x.id === id); if (!o) return;
+    const o = state.orders.find(x => x.id === id) || (state.adminDisputes || []).find(x => x.id === id); if (!o) return;
     openSheet(`<div class="sheet-top"><h3>Phân xử tranh chấp #${esc(id)}</h3><button class="btn btn-s btn-sm" type="button" onclick="closeSheet()">${ICONS.close}</button></div>
       <div class="kv-row"><span>Tổng Escrow</span><b class="num">${vnd(o.amount)}</b></div>
       <div class="fgrid" style="margin-top:10px">
@@ -2673,7 +2837,7 @@ svg.i-lg { width: 22px; height: 22px; }
     const reason = ($('#resReason')?.value || '').trim();
     if (reason.length < 3) return toast('Cần ghi lý do phân xử');
     if (liveConnected) {
-      try { await apiFetch(`/api/admin/market/orders/${encodeURIComponent(id)}/resolve`, { method: 'POST', idempotencyKey: 'RS-' + makeCode(), body: { resolution, refundBuyerAmount, reason } }); await refreshLiveMarketplace(); closeSheet(); renderOwner(); toast('Đã phân xử tranh chấp'); }
+      try { const intent = `admin-resolve:${id}:${resolution}:${refundBuyerAmount}`; await apiFetch(`/api/admin/market/orders/${encodeURIComponent(id)}/resolve`, { method: 'POST', idempotencyKey: idemFor(intent), body: { resolution, refundBuyerAmount, reason } }); idemClear(intent); await refreshLiveMarketplace(); closeSheet(); renderOwner(); toast('Đã phân xử tranh chấp'); }
       catch (err) { toast('Lỗi: ' + err.message); }
       return;
     }
@@ -2688,29 +2852,53 @@ svg.i-lg { width: 22px; height: 22px; }
   async function refreshLiveMarketplace() {
     if (!liveConnected) return;
     try {
-      const [ords, lsts, pays, unread] = await Promise.all([
+      const reqs = [
         apiFetch('/api/market/orders').catch(() => null),
         apiFetch('/api/market/listings').catch(() => null),
         apiFetch('/api/payouts').catch(() => null),
         apiFetch('/api/market/unread-count').catch(() => null)
-      ]);
+      ];
+      // Owner LIVE: dữ liệu admin thật từ /api/admin/* (không lấy đơn/payout của chính mình giả làm admin)
+      if (state.isOwner) {
+        reqs.push(
+          apiFetch('/api/admin/market/listings?status=pending_review').catch(() => null),
+          apiFetch('/api/admin/payouts').catch(() => null),
+          apiFetch('/api/admin/market/disputes?status=open').catch(() => null)
+        );
+      }
+      const [ords, lsts, pays, unread, admListings, admPayouts, admDisputes] = await Promise.all(reqs);
       if (ords?.items) state.orders = ords.items;
       if (lsts?.items) state.products = lsts.items;
       if (pays?.items) state.payouts = pays.items;
       if (unread?.byOrder) state.unreadMap = unread.byOrder;
-      updateMeta();
+      if (admListings?.items) state.adminListings = admListings.items;
+      if (admPayouts?.items) state.adminPayouts = admPayouts.items.map(p => ({
+        id: p.id, amount: Number(p.amount || 0), bankName: p.bank_name || p.bankName || '',
+        bankAccountMasked: p.bank_account_masked || p.bankAccountMasked || '', bankOwner: p.bank_owner || '',
+        status: p.status, transferRef: p.transfer_ref || '', reviewReason: p.review_reason || '',
+        createdAt: p.created_at || '', sellerUserId: p.seller_user_id
+      }));
+      if (admDisputes?.items) state.adminDisputes = admDisputes.items.map(d => ({
+        id: d.order_id || d.id, disputeId: d.id, title: d.listing_title || d.title || '',
+        amount: Number(d.gross_amount ?? d.amount ?? 0), buyerCode: d.buyer_code || '',
+        sellerCode: d.seller_code || '', status: d.status, escrow: 'disputed',
+        reasonCode: d.reason_code || '', explanation: d.explanation || ''
+      }));
+      save(); updateMeta();
     } catch {}
   }
 
   window.savePackSetting = (k) => {
+    if (liveConnected) return toast('LIVE: API chưa có endpoint sửa giá pack — đổi giá trong pack_settings trên server, không lưu local giả');
     const val = Math.floor(Number($('#admPrice_' + k)?.value || 0));
     if (val < 0) return toast('Giá không hợp lệ');
     state.packs[k].price = val;
     logAudit('Đổi giá gói', `${state.packs[k].name} → ${vnd(val)}`);
-    save(); updateMeta(); renderOwner(); toast(`Đã lưu giá ${state.packs[k].name}: ${vnd(val)}`);
+    save(); updateMeta(); renderOwner(); toast(`[DEMO] Đã lưu giá mô phỏng ${state.packs[k].name}: ${vnd(val)}`);
   };
 
   window.addStockBulk = () => {
+    if (liveConnected) return toast('LIVE: kho thật nằm trên server (stock_*.txt) — nạp kho trên server, không nạp local giả');
     const pack = $('#stkPack').value;
     const raw = ($('#stkBulk').value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (!raw.length) return toast('Nhập ít nhất 1 dòng tài khoản');
@@ -2720,6 +2908,7 @@ svg.i-lg { width: 22px; height: 22px; }
     save(); updateMeta(); renderOwner(); toast(`Đã thêm ${raw.length} dòng vào kho ${pack}`);
   };
   window.genDemoStock = () => {
+    if (liveConnected) return toast('LIVE: không tạo kho DEMO trong phiên LIVE');
     const pack = $('#stkPack').value;
     const start = state.stock[pack].length + 1;
     state.stock[pack].push(...makeDemoStock(pack, 10, start));
@@ -2727,6 +2916,7 @@ svg.i-lg { width: 22px; height: 22px; }
     save(); updateMeta(); renderOwner(); toast(`Đã thêm 10 acc mẫu vào ${pack}`);
   };
   window.clearPackStock = () => {
+    if (liveConnected) return toast('LIVE: không xóa kho local giả — kho thật quản lý trên server');
     const pack = $('#stkPack').value;
     const prev = state.stock[pack].length;
     if (!prev) return toast('Kho đang trống');
@@ -2735,6 +2925,7 @@ svg.i-lg { width: 22px; height: 22px; }
     save(); updateMeta(); renderOwner(); toast(`Đã xóa ${prev} dòng trong kho ${pack}`);
   };
   window.searchStockUI = () => {
+    if (liveConnected) return toast('LIVE: không có dữ liệu kho local để tìm — kiểm tra kho trên server');
     const pack = $('#stkPack').value;
     const kw = ($('#stkSearchIn').value || '').trim().toLowerCase();
     const box = $('#stkSearchResult');
@@ -2750,7 +2941,8 @@ svg.i-lg { width: 22px; height: 22px; }
 
   window.saveStoreConfig = () => {
     const apiRaw = $('#cfgApiUrl').value.trim();
-    if (apiRaw && !validApiBase(apiRaw)) return toast('API URL phải bắt đầu bằng https:// (hoặc localhost)');
+    if (apiRaw && !validApiBase(apiRaw)) return toast('API URL bị từ chối: origin không nằm trong allowlist (Worker/GitHub Pages/same-origin/localhost) — không gửi initData tới origin lạ');
+    if (liveConnected) return toast('LIVE: cấu hình bank/store do server quản lý (bot_config.env) — không lưu local giả. Đổi API URL (allowlist) bằng nút Kiểm tra kết nối API');
     state.store.bankName = $('#cfgBankName').value.trim() || 'MB Bank';
     state.store.bankBin = $('#cfgBankBin').value.trim().replace(/\D/g, '') || '970422';
     state.store.bankAccount = $('#cfgBankAcc').value.trim().replace(/[^a-zA-Z0-9]/g, '');
@@ -2759,13 +2951,13 @@ svg.i-lg { width: 22px; height: 22px; }
     state.store.apiUrl = validApiBase(apiRaw);
     liveConnected = false;
     logAudit('Cập nhật cấu hình', state.store.bankName + (state.store.apiUrl ? ' + API' : ''));
-    save(); updateMeta(); renderOwner(); toast('Đã lưu cấu hình cửa hàng');
+    save(); updateMeta(); renderOwner(); toast('[DEMO] Đã lưu cấu hình local (chưa kết nối API)');
   };
 
   window.testLiveApi = async () => {
     const apiRaw = $('#cfgApiUrl').value.trim();
-    const valid = validApiBase(apiRaw, true);
-    if (!valid) return toast('Nhập URL API HTTPS hợp lệ trước');
+    const valid = validApiBase(apiRaw);
+    if (!valid) return toast('API URL bị từ chối: origin không nằm trong allowlist (Worker/GitHub Pages/same-origin/localhost) — không gửi initData tới origin lạ');
     const prevApi = state.store.apiUrl;
     state.store.apiUrl = valid;
     try {
@@ -2798,6 +2990,7 @@ svg.i-lg { width: 22px; height: 22px; }
   };
 
   window.resetDemoData = () => {
+    if (liveConnected) return toast('LIVE: không reset dữ liệu trong phiên LIVE');
     localStorage.removeItem(KEY);
     localStorage.removeItem(OLD_KEY);
     state = deepClone(DEFAULT);
@@ -2806,17 +2999,28 @@ svg.i-lg { width: 22px; height: 22px; }
     save(); nav('acc'); toast('Đã khôi phục dữ liệu DEMO');
   };
 
-  window.toggleMaint = () => {
+  window.toggleMaint = async () => {
+    if (liveConnected) {
+      try {
+        const res = await apiFetch('/api/admin/maintenance', { method: 'POST', body: { enabled: !state.maintenance } });
+        state.maintenance = Boolean(res.maintenance);
+        logAudit('Bảo trì (LIVE)', state.maintenance ? 'Bật' : 'Tắt');
+        save(); updateMeta(); renderOwner();
+        toast('LIVE: bảo trì ' + (state.maintenance ? 'ĐÃ BẬT trên server' : 'đã tắt trên server'));
+      } catch (err) { toast('Lỗi bảo trì LIVE: ' + err.message); }
+      return;
+    }
     state.maintenance = !state.maintenance;
-    logAudit('Bảo trì', state.maintenance ? 'Bật' : 'Tắt');
-    save(); updateMeta(); renderOwner();
+    logAudit('[DEMO] Bảo trì', state.maintenance ? 'Bật' : 'Tắt');
+    save(); updateMeta(); renderOwner(); toast('[DEMO] Bảo trì mô phỏng: ' + (state.maintenance ? 'Bật' : 'Tắt'));
   };
   window.addCoupon = () => {
+    if (liveConnected) return toast('LIVE: API chưa có endpoint coupon — không tạo coupon local giả');
     const code = $('#cpCode').value.trim().toUpperCase(), pct = Math.min(100, Math.max(1, Number($('#cpPct').value || 0)));
     if (code.length < 3 || !pct) return toast('Nhập mã và % hợp lệ');
     state.coupons.unshift({ code, pct }); $('#cpCode').value = ''; $('#cpPct').value = '';
     logAudit('Thêm coupon', `${code} -${pct}%`);
-    save(); renderOwner(); toast('Đã thêm mã ' + code);
+    save(); renderOwner(); toast('[DEMO] Đã thêm mã mô phỏng ' + code);
   };
 
   /* ====== SHEET & NOTIFS ====== */
@@ -2903,10 +3107,12 @@ svg.i-lg { width: 22px; height: 22px; }
   // Auto-connect to LIVE API on startup (same-origin or ?api=)
   if (bootApi) {
     Promise.all([
-      apiFetch('/api/bootstrap'),
+      apiFetch('/api/bootstrap').catch(() => null),
       apiFetch('/api/mail/catalog').catch(() => null),
       apiFetch('/api/market/listings').catch(() => null)
     ]).then(([data, mailRes, lstRes]) => {
+      if (!data && !mailRes && !lstRes) throw new Error('offline');
+      data = data || {};
       liveConnected = true;
       state.isOwner = Boolean(data.isOwner);
       state.maintenance = Boolean(data.maintenance);
@@ -2919,7 +3125,10 @@ svg.i-lg { width: 22px; height: 22px; }
       if (Array.isArray(data.pendingOrders)) state.depositOrders = data.pendingOrders;
       if (Array.isArray(data.salesLogs)) state.salesLogs = data.salesLogs;
       if (mailRes && Array.isArray(mailRes.items)) state.mail = mailRes.items;
+      else if (Array.isArray(data.mailItems)) state.mail = data.mailItems.map(m => ({ ...m, tag: m.tag || m.desc || '' }));
       if (lstRes && Array.isArray(lstRes.items)) state.products = lstRes.items;
+      else if (Array.isArray(data.productItems)) state.products = data.productItems;
+      if (Number.isFinite(data.escrowHeld)) state.escrowHeld = data.escrowHeld;
       if (data.authenticated) refreshLiveMarketplace();
       save(); updateMeta();
       const map = { acc: renderAcc, mail: renderMail, home: renderHome, deposit: renderDeposit, orders: renderOrders, sell: renderSell, wallet: renderWallet, owner: renderOwner };
@@ -2929,6 +3138,13 @@ svg.i-lg { width: 22px; height: 22px; }
       updateMeta();
     });
   }
+  /* ====== RESTOCK / REPORT / DOWNLOAD / REPLACEMENT / REVIEW / VAULT (trong IIFE — dùng apiFetch/toast/esc nội bộ) ====== */
+  window.restockAlert = async (id) => { try { await apiFetch(`/api/market/listings/${encodeURIComponent(id)}/restock-alert`, {method:'POST', body:{}}); toast('Đã đăng ký nhận thông báo khi có hàng lại'); } catch(e){ toast('Lỗi: '+e.message); } };
+  window.reportListing = async (id) => { const reason = prompt('Lý do báo cáo bài đăng:') || ''; if(!reason) return; try { const r = await apiFetch(`/api/market/listings/${encodeURIComponent(id)}/report`, {method:'POST', body:{reason}}); toast(r.autoHidden ? 'Bài đã bị tạm ẩn do nhiều báo cáo' : 'Đã gửi báo cáo'); } catch(e){ toast('Lỗi: '+e.message); } };
+  window.downloadOrder = async (id, token) => { try { const r = await apiFetch(`/api/market/orders/${encodeURIComponent(id)}/download?token=${encodeURIComponent(token)}`); openSheet(`<div class="sheet-top"><h3>Hàng đã mua</h3><button class="btn btn-s btn-sm" type="button" onclick="closeSheet()">Đóng</button></div>${r.downloadUrl ? `<p style="word-break:break-all"><a href="${esc(r.downloadUrl)}" target="_blank" rel="noopener">${esc(r.downloadUrl)}</a></p><button class="btn btn-p btn-sm" type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(r.downloadUrl)}');toast('Đã copy link')">Copy link</button>` : '<p>Chưa có link tải.</p>'}${r.postPurchaseNote ? `<div class="cred-box" style="margin-top:10px">${esc(r.postPurchaseNote)}</div>` : ''}`); } catch(e){ toast('Lỗi: '+e.message); } };
+  window.replacementOrder = async (id) => { const content = prompt('Nội dung hàng đổi (acc/key/link mới):') || ''; if(!content) return; try { await apiFetch(`/api/market/orders/${encodeURIComponent(id)}/replacement`, {method:'POST', body:{content}}); toast('Đã gửi hàng đổi'); await refreshLiveMarketplace(); renderOrders(); } catch(e){ toast('Lỗi: '+e.message); } };
+  window.reviewOrder = async (id) => { const stars = Number(prompt('Chấm sao 1-5:') || 0); if(!(stars>=1&&stars<=5)) return toast('Sao phải 1-5'); const comment = prompt('Nhận xét (tùy chọn):') || ''; try { await apiFetch(`/api/market/orders/${encodeURIComponent(id)}/review`, {method:'POST', body:{stars, comment}}); toast('Đã gửi đánh giá'); } catch(e){ toast('Lỗi: '+e.message); } };
+  window.openVault = async () => { try { const r = await apiFetch('/api/my-vault'); const items = r.items || []; openSheet(`<div class="sheet-top"><h3>Kho cá nhân — Hàng đã mua</h3><button class="btn btn-s btn-sm" type="button" onclick="closeSheet()">Đóng</button></div><input class="inp" id="vaultQ" placeholder="Tìm acc/key/link..." oninput="document.querySelectorAll('.vault-item').forEach(el=>el.style.display=el.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')">${items.length ? items.map(i=>`<div class="vault-item surface panel" style="margin-top:8px"><b>${esc(i.title)}</b> <span class="badge">${esc(i.type)}</span><div class="cred-box" style="margin-top:6px;word-break:break-all">${esc(i.content||'')}</div><div style="display:flex;gap:6px;margin-top:6px"><button class="btn btn-s btn-sm" type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.vault-item').querySelector('.cred-box').textContent);toast('Đã copy')">Copy</button>${i.downloadToken ? `<button class="btn btn-ice btn-sm" type="button" onclick="downloadOrder('${esc(i.orderId)}','${esc(i.downloadToken)}')">Tải hàng</button>` : ''}</div></div>`).join('') : '<p style="color:var(--dim)">Chưa có hàng đã mua.</p>'}`); } catch(e){ toast('Lỗi: '+e.message); } };
 })();
 </script>
 </body>
