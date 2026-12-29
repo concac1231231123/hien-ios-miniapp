@@ -694,8 +694,8 @@ svg.i-lg { width: 22px; height: 22px; }
         <p style="font-size:12.5px;color:var(--dim);margin-bottom:10px">Nạp ngân hàng đang tạm đóng theo thông báo của shop. Đơn nạp cũ vẫn được giữ nguyên; vui lòng quay lại sau hoặc liên hệ hỗ trợ.</p>
         <div class="chips" id="depPresets"></div>
         <div class="controls" style="margin:0">
-          <input class="inp grow num" id="depQrAmt" type="number" min="1000" step="1000" placeholder="Nhập số tiền (VD: 50000)">
-          <button class="btn btn-p" id="createDepBtn" type="button" onclick="createDepositOrder()">Tạo đơn VietQR</button>
+          <input class="inp grow num" id="depQrAmt" type="number" min="1000" step="1000" placeholder="Nạp đang tạm đóng" disabled aria-disabled="true">
+          <button class="btn btn-p" id="createDepBtn" type="button" onclick="createDepositOrder()" disabled aria-disabled="true" title="Nạp ngân hàng đang tạm đóng">Tạo đơn VietQR — tạm đóng</button>
         </div>
       </div>
 
@@ -1241,7 +1241,10 @@ svg.i-lg { width: 22px; height: 22px; }
   // {initData} -> Bearer token, catalog công khai /api/mail/catalog + /api/products.
   let workerToken = '';
   try { workerToken = localStorage.getItem('hien_worker_token') || ''; } catch {}
-  const isWorkerBase = () => false; // hien-ios-api hỗ trợ trực tiếp full API + X-Telegram-Init-Data (bỏ shim cũ của hien-ios-real-shop)
+  state.mailFilter = 'all'; // Mặc định Tất cả
+  const isWorkerBase = () => false;
+  const FRIENDLY_AUTH_MSG = 'Mở từ bot Telegram để dùng tính năng này';
+  const friendlyErrMsg = (msg) => /X-Telegram-Init-Data|initData|Thiếu hoặc sai/i.test(String(msg || '')) ? FRIENDLY_AUTH_MSG : msg; // hien-ios-api hỗ trợ trực tiếp full API + X-Telegram-Init-Data (bỏ shim cũ của hien-ios-real-shop)
   const viError = (code, detail) => {
     if (detail && /[àáâãèéêìíòóôõùúýăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(detail)) return detail;
     const map = { not_found: 'Không tìm thấy dữ liệu (có thể shop/bài đăng chưa được tạo trên hệ thống)', quota: 'Đã đầy quota đăng bài của cấp hiện tại', rate_limit: 'Đăng quá nhanh, chờ 60 giây rồi thử lại', invalid_listing: 'Thông tin bài đăng chưa hợp lệ (tên tối thiểu 3 ký tự, giá/kho đúng)', application_pending: 'Đơn mở shop đang chờ Admin duyệt', listings_disabled: 'Hệ thống đang tạm khóa đăng bán mới', account_restricted: 'Tài khoản bị hạn chế đăng bán', anti_spam: 'Bài trùng đang bán', forbidden: 'Bạn không có quyền thực hiện thao tác này', unauthorized: 'Phiên đăng nhập hết hạn, mở lại Mini App từ bot' };
@@ -1259,7 +1262,7 @@ svg.i-lg { width: 22px; height: 22px; }
         body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ctrl.signal
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(viError(data.error || data.message || `HTTP ${res.status}`, data.detail));
+      if (!res.ok) throw new Error(friendlyErrMsg(viError(data.error || data.message || `HTTP ${res.status}`, data.detail)));
       return data;
     } finally { clearTimeout(timer); }
   }
@@ -1895,9 +1898,14 @@ svg.i-lg { width: 22px; height: 22px; }
     return `https://img.vietqr.io/image/${bin}-${acc}-compact2.png?amount=${Math.floor(amount)}&addInfo=${encodeURIComponent(note)}&accountName=${owner}`;
   }
 
+  const BANK_DEPOSIT_ENABLED = false; // Tắt tạm nạp ngân hàng — đổi true để bật lại
   function renderDeposit() {
     $('#depBankBadge').textContent = state.store.bankName || 'VietQR';
-    $('#depPresets').innerHTML = DEP_PRESETS.map(a => `<button type="button" class="chip num" onclick="createDepositOrder(${a})">${vnd(a)}</button>`).join('');
+    const depOff = !BANK_DEPOSIT_ENABLED;
+    $('#depPresets').innerHTML = DEP_PRESETS.map(a => `<button type="button" class="chip num" ${depOff ? 'disabled aria-disabled="true" title="Nạp ngân hàng đang tạm đóng"' : `onclick="createDepositOrder(${a})"`}>${vnd(a)}</button>`).join('');
+    const _amt = $('#depQrAmt'), _btn = $('#createDepBtn');
+    if (_amt) { _amt.disabled = depOff; _amt.placeholder = depOff ? 'Nạp đang tạm đóng' : 'Nhập số tiền (VD: 50000)'; }
+    if (_btn) { _btn.disabled = depOff; _btn.textContent = depOff ? 'Tạo đơn VietQR — tạm đóng' : 'Tạo đơn VietQR'; }
 
     const active = state.depositOrders.find(o => o.code === state.activeDepCode && o.status === 'pending')
       || state.depositOrders.find(o => o.status === 'pending');
@@ -1967,7 +1975,6 @@ svg.i-lg { width: 22px; height: 22px; }
   window.renderDeposit = renderDeposit;
 
   window.createDepositOrder = async (presetAmt) => {
-    const BANK_DEPOSIT_ENABLED = false; // Tắt tạm nạp ngân hàng theo owner 29/12 — đổi true để bật lại
     if (!BANK_DEPOSIT_ENABLED) return toast('Nạp ngân hàng đang tạm đóng. Vui lòng quay lại sau hoặc liên hệ hỗ trợ.');
     if (locks.dep) return;
     if (state.maintenance) return toast('Hệ thống đang bảo trì');
