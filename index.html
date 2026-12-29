@@ -797,7 +797,7 @@ svg.i-lg { width: 22px; height: 22px; }
       </div>
       <div id="sellListBox" class="surface panel" style="display:none"><h3>Sản phẩm của bạn</h3><div id="myListings"></div></div>
       <div id="sellOrdersBox" class="surface panel" style="display:none"><h3>Đơn cần giao (góc nhìn Người bán)</h3><div id="sellerOrdersList"></div></div>
-      <div id="sellInboxBox" class="surface panel" style="display:none"><h3>Hộp thư — hội thoại theo đơn</h3><div id="sellerInboxList"></div></div>
+      <div id="sellInboxBox" class="surface panel" style="display:none"><h3>Hộp thư — chat trực tiếp</h3><div id="dmInboxListSell"></div><h3 style="margin-top:14px">Hội thoại theo đơn</h3><div id="sellerInboxList"></div></div>
     </section>
 
     <!-- 8. VÍ & PAYOUT LIFECYCLE -->
@@ -839,6 +839,11 @@ svg.i-lg { width: 22px; height: 22px; }
       <div class="surface panel">
         <h3>Liên hệ hỗ trợ (từ Bot)</h3>
         <div class="contact-grid" id="contactGrid"></div>
+      </div>
+      <div class="surface panel">
+        <h3>Hộp thư — chat với người dùng khác</h3>
+        <p style="font-size:12px;color:var(--dim);margin-bottom:8px">Nhắn trực tiếp cho seller từ trang sản phẩm/shop. Liên hệ ngoài sàn (@/Zalo/SĐT/link) sẽ bị che tự động.</p>
+        <div id="dmInboxList"></div>
       </div>
       <div class="surface panel">
         <h3>Trợ lý tự động</h3>
@@ -1001,7 +1006,7 @@ svg.i-lg { width: 22px; height: 22px; }
   // Origin lạ (kể cả HTTPS, kể cả qua ?api= hay ô nhập tay) bị từ chối, không gửi header.
   // Đổi Worker domain thì sửa danh sách này trong code rồi deploy lại Mini App.
   const API_ORIGIN_ALLOWLIST = new Set([
-    'https://hien-ios-real-shop.hien-ios-0c2mtn.workers.dev', // Worker API hiện tại
+    'https://hien-ios-api.hien-ios-0c2mtn.workers.dev', // Worker API hiện tại
     'https://concac1231231123.github.io' // GitHub Pages (origin Mini App đã cấu hình)
   ]);
   const validApiBase = (u) => {
@@ -1175,7 +1180,7 @@ svg.i-lg { width: 22px; height: 22px; }
   const qs = new URLSearchParams(location.search);
   const qsApi = validApiBase(qs.get('api') || ''); // ?api= chỉ nhận origin trong allowlist
   const sameOriginApi = (location.protocol === 'http:' || location.protocol === 'https:') && !location.hostname.endsWith('.github.io') ? location.origin : '';
-  const githubApi = location.hostname.endsWith('.github.io') ? 'https://hien-ios-real-shop.hien-ios-0c2mtn.workers.dev' : '';
+  const githubApi = location.hostname.endsWith('.github.io') ? 'https://hien-ios-api.hien-ios-0c2mtn.workers.dev' : '';
   const bootApi = qsApi || sameOriginApi || githubApi;
   if (bootApi) state.store.apiUrl = bootApi;
 
@@ -1337,6 +1342,31 @@ svg.i-lg { width: 22px; height: 22px; }
     const archM = path.match(/^\/api\/market\/listings\/([^/]+)\/archive$/);
     if (archM && opts.method === 'POST') {
       return rawFetch(base, '/api/listings/' + archM[1] + '/hide', { method: 'POST', headers: authH, body: {} });
+    }
+    if (path === '/api/dm/conversations' && opts.method === 'POST') {
+      const r = await rawFetch(base, '/api/conversations', { method: 'POST', headers: authH, body: { conv_type: 'buyer_seller', product_id: (opts.body && opts.body.listingId) || '', subject: 'Chat từ sản phẩm' } });
+      return { ok: true, conversation: { id: r.id, counterpartyLabel: 'Seller', unreadCount: 0 } };
+    }
+    if (path === '/api/dm/conversations' && (!opts.method || opts.method === 'GET')) {
+      const r = await rawFetch(base, '/api/conversations', { headers: authH });
+      const items = (r.conversations || []).filter(c => c.conv_type === 'buyer_seller').map(c => ({ id: c.id, counterpartyLabel: c.subject || 'Người dùng', unreadCount: Number(c.unread_count || 0), lastMessage: c.last_body || '', blockedByMe: false }));
+      return { items, unreadTotal: items.reduce((a, x) => a + x.unreadCount, 0) };
+    }
+    const dmM = path.match(/^\/api\/dm\/conversations\/([^/]+)\/(messages\/read|messages|block|report)$/);
+    if (dmM) {
+      const cid = dmM[1], act = dmM[2];
+      if (act === 'messages' && (!opts.method || opts.method === 'GET')) {
+        const r = await rawFetch(base, '/api/conversations/' + cid + '/messages', { headers: authH });
+        const myId = TG?.initDataUnsafe?.user?.id;
+        return { conversationId: cid, counterpartyLabel: 'Người dùng', messages: (r.messages || []).map(m => ({ id: m.id, senderLabel: m.sender_tg === myId ? 'Bạn' : 'Người dùng', body: m.body, contactFlagged: Boolean(m.flagged), isMine: m.sender_tg === myId, createdAt: m.created_at })) };
+      }
+      if (act === 'messages' && opts.method === 'POST') {
+        const r = await rawFetch(base, '/api/conversations/' + cid + '/messages', { method: 'POST', headers: authH, body: { body: (opts.body && opts.body.body) || '' } });
+        return { ok: true, message: { id: r.id, body: r.body, contactFlagged: Boolean(r.flagged), isMine: true } };
+      }
+      if (act === 'messages/read') return rawFetch(base, '/api/conversations/' + cid + '/read', { method: 'POST', headers: authH, body: {} });
+      if (act === 'block') return rawFetch(base, '/api/blocks', { method: 'POST', headers: authH, body: { conversation_id: decodeURIComponent(cid), unblock: Boolean(opts.body && opts.body.unblock) } });
+      if (act === 'report') return rawFetch(base, '/api/reports', { method: 'POST', headers: authH, body: { target_type: 'chat', target_id: decodeURIComponent(cid), reason: ((opts.body && opts.body.reason) || 'Báo cáo hội thoại từ Mini App').padEnd(5, '.') } });
     }
     const blkM = path.match(/^\/api\/market\/orders\/([^/]+)\/block$/);
     if (blkM && opts.method === 'POST') return rawFetch(base, '/api/blocks', { method: 'POST', headers: authH, body: { order_id: decodeURIComponent(blkM[1]) } });
@@ -2038,6 +2068,7 @@ svg.i-lg { width: 22px; height: 22px; }
       </div>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
         ${p.stock <= 0 ? `<button class="btn btn-s btn-sm" type="button" onclick="restockAlert('${esc(p.id)}')">Nhận thông báo khi có hàng lại</button>` : ''}
+        <button class="btn btn-ice btn-sm" type="button" onclick="startDm('${esc(p.id)}')">Nhắn seller</button>
         <button class="btn btn-s btn-sm" type="button" onclick="reportListing('${esc(p.id)}')">Báo cáo bài đăng</button>
       </div>`);
   };
@@ -2628,7 +2659,7 @@ svg.i-lg { width: 22px; height: 22px; }
     $('#sellListBox').style.display = sellSubTab === 'list' ? '' : 'none';
     $('#sellOrdersBox').style.display = sellSubTab === 'orders' ? '' : 'none';
     const inboxBox = $('#sellInboxBox'); if (inboxBox) inboxBox.style.display = sellSubTab === 'inbox' ? '' : 'none';
-    if (sellSubTab === 'inbox') renderSellerInbox();
+    if (sellSubTab === 'inbox') { renderSellerInbox(); renderDmInbox(); }
 
     const btn = $('#sSubmitBtn');
     if (btn) { btn.disabled = used >= limit; btn.textContent = used >= limit ? `Đã đầy quota (${used}/${limit})` : 'Gửi duyệt lên Chợ'; }
@@ -2661,6 +2692,74 @@ svg.i-lg { width: 22px; height: 22px; }
       <button class="btn btn-s btn-xs" type="button" onclick="openChatAs('${o.myRole}','${esc(o.id)}')">Chat${unread ? ' (' + unread + ')' : ''}</button></div>`;
     }).join('') : '<p style="color:var(--dim);font-size:13px">Chưa có hội thoại nào. Khi có đơn mua/bán, chat theo đơn sẽ hiện tại đây.</p>';
   }
+  let activeDmId = null, dmPollTimer = null, lastDmMsgId = 0;
+  async function renderDmInbox() {
+    const boxes = [$('#dmInboxList'), $('#dmInboxListSell')].filter(Boolean);
+    if (!boxes.length) return;
+    if (!liveConnected) { boxes.forEach(b => b.innerHTML = '<p style="color:var(--dim);font-size:13px">Mở Mini App từ bot (LIVE) để nhắn tin với người dùng khác.</p>'); return; }
+    try {
+      const r = await apiFetch('/api/dm/conversations');
+      const items = r.items || [];
+      const html = items.length ? items.map(c => `<div class="row"><div style="min-width:0"><b>${esc(c.counterpartyLabel || 'Người dùng')}</b><div style="font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.lastMessage || 'Chưa có tin nhắn')}</div></div>
+        <button class="btn btn-s btn-xs" type="button" onclick="openDm('${esc(c.id)}')">Chat${c.unreadCount ? ' (' + c.unreadCount + ')' : ''}</button></div>`).join('')
+        : '<p style="color:var(--dim);font-size:13px">Chưa có hội thoại nào. Vào sản phẩm ở Chợ và bấm "Nhắn seller" để bắt đầu.</p>';
+      boxes.forEach(b => b.innerHTML = html);
+    } catch (e) { boxes.forEach(b => b.innerHTML = '<p style="color:var(--dim);font-size:13px">Chưa tải được hộp thư: ' + esc(e.message) + '</p>'); }
+  }
+  window.renderDmInbox = renderDmInbox;
+  window.startDm = async (listingId) => {
+    if (!liveConnected) return toast('Mở Mini App từ bot (LIVE) để nhắn seller');
+    try {
+      const r = await apiFetch('/api/dm/conversations', { method: 'POST', body: { listingId } });
+      openDm(r.conversation.id);
+    } catch (e) { toast('Không mở được chat: ' + e.message); }
+  };
+  window.openDm = async (cid) => {
+    activeDmId = cid;
+    if (dmPollTimer) { clearInterval(dmPollTimer); dmPollTimer = null; }
+    let data;
+    try { data = await apiFetch('/api/dm/conversations/' + encodeURIComponent(cid) + '/messages'); }
+    catch (e) { toast('Không tải được hội thoại: ' + e.message); return; }
+    const ms = data.messages || [];
+    lastDmMsgId = ms.length && typeof ms[ms.length - 1].id === 'number' ? ms[ms.length - 1].id : 0;
+    if (lastDmMsgId > 0) apiFetch('/api/dm/conversations/' + encodeURIComponent(cid) + '/messages/read', { method: 'POST', body: { lastMsgId: lastDmMsgId } }).catch(() => {});
+    const msgHtml = ms.length ? ms.map(m => `<div class="msg ${m.isMine ? 'me' : 'them'}">${esc(m.body)}</div>`).join('')
+      : '<p style="color:var(--dim);font-size:13px;text-align:center">Chưa có tin nhắn. Chào nhau một câu nhé.</p>';
+    openSheet(`
+      <div class="sheet-top"><div><h3>Chat trực tiếp</h3><div style="font-size:11.5px;color:var(--dim)">${esc(data.counterpartyLabel || 'Người dùng')}</div></div><button class="btn btn-s btn-sm" type="button" onclick="closeSheet()">${ICONS.close}</button></div>
+      <div class="privacy-bar">🔒 Liên hệ ngoài sàn (@/Zalo/SĐT/link) bị che tự động. Giao dịch qua Escrow để được bảo vệ.</div>
+      <div style="display:flex;gap:6px;margin:6px 0"><button class="btn btn-s btn-xs" type="button" onclick="blockDm('${esc(cid)}')">Chặn người này</button><button class="btn btn-s btn-xs" type="button" onclick="reportDm('${esc(cid)}')">Báo cáo</button></div>
+      <div class="chat-list" id="dmListBox">${msgHtml}</div>
+      <div class="controls" style="margin:0"><input class="inp grow" id="dmIn" placeholder="Nhập tin nhắn..." onkeydown="if(event.key==='Enter')sendDm('${esc(cid)}')"><button class="btn btn-p" type="button" onclick="sendDm('${esc(cid)}')">Gửi</button></div>`);
+    const cl = $('#dmListBox'); if (cl) cl.scrollTop = cl.scrollHeight;
+    dmPollTimer = setInterval(async () => {
+      if (activeDmId !== cid || document.hidden || !$('#dmListBox')) return;
+      try {
+        const poll = await apiFetch('/api/dm/conversations/' + encodeURIComponent(cid) + '/messages?after_id=' + lastDmMsgId);
+        const box = $('#dmListBox'); if (!box) return;
+        for (const m of (poll.messages || [])) {
+          if (typeof m.id === 'number') lastDmMsgId = Math.max(lastDmMsgId, m.id);
+          const d = document.createElement('div'); d.className = 'msg ' + (m.isMine ? 'me' : 'them'); d.textContent = m.body; box.appendChild(d);
+        }
+        if ((poll.messages || []).length) { box.scrollTop = box.scrollHeight; apiFetch('/api/dm/conversations/' + encodeURIComponent(cid) + '/messages/read', { method: 'POST', body: { lastMsgId: lastDmMsgId } }).catch(() => {}); }
+      } catch {}
+    }, 4000);
+  };
+  window.sendDm = async (cid) => {
+    const inp = $('#dmIn'); const v = (inp?.value || '').trim(); if (!v) return;
+    try { await apiFetch('/api/dm/conversations/' + encodeURIComponent(cid) + '/messages', { method: 'POST', body: { body: v } }); inp.value = ''; openDm(cid); }
+    catch (e) { toast('Lỗi gửi tin: ' + e.message); }
+  };
+  window.blockDm = async (cid) => {
+    if (!confirm('Chặn người này? Họ sẽ không nhắn được cho bạn nữa.')) return;
+    try { await apiFetch('/api/dm/conversations/' + encodeURIComponent(cid) + '/block', { method: 'POST', body: {} }); toast('Đã chặn người dùng'); closeSheet(); renderDmInbox(); }
+    catch (e) { toast('Lỗi chặn: ' + e.message); }
+  };
+  window.reportDm = async (cid) => {
+    const reason = prompt('Lý do báo cáo hội thoại này:') || ''; if (!reason) return;
+    try { await apiFetch('/api/dm/conversations/' + encodeURIComponent(cid) + '/report', { method: 'POST', body: { reason } }); toast('Đã gửi báo cáo cho Admin'); }
+    catch (e) { toast('Lỗi báo cáo: ' + e.message); }
+  };
   window.blockChatUser = async (id) => {
     if (!confirm('Chặn người này? Họ sẽ không nhắn được cho bạn trong đơn này nữa.')) return;
     try { await apiFetch('/api/market/orders/' + encodeURIComponent(id) + '/block', { method: 'POST', body: {} }); toast('Đã chặn người dùng trong đơn này'); }
@@ -2768,6 +2867,7 @@ svg.i-lg { width: 22px; height: 22px; }
         <div style="text-align:left"><b>${esc(l.label)}</b><div style="font-size:12px;color:var(--dim)">${esc(l.sub)}</div></div>
         <span style="color:var(--ice)">${ICONS.send}</span>
       </button>`).join('');
+    renderDmInbox();
     $('#aiList').innerHTML = state.ai.map(m => `<div class="msg ${m.me ? 'me' : 'them'}">${esc(m.text)}</div>`).join('');
     $('#aiList').scrollTop = $('#aiList').scrollHeight;
   }
