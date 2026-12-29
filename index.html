@@ -1233,7 +1233,7 @@ svg.i-lg { width: 22px; height: 22px; }
   // {initData} -> Bearer token, catalog công khai /api/mail/catalog + /api/products.
   let workerToken = '';
   try { workerToken = localStorage.getItem('hien_worker_token') || ''; } catch {}
-  const isWorkerBase = (base) => { try { return new URL(base).hostname.endsWith('.workers.dev'); } catch { return false; } };
+  const isWorkerBase = () => false; // hien-ios-api hỗ trợ trực tiếp full API + X-Telegram-Init-Data (bỏ shim cũ của hien-ios-real-shop)
   const viError = (code, detail) => {
     if (detail && /[àáâãèéêìíòóôõùúýăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(detail)) return detail;
     const map = { not_found: 'Không tìm thấy dữ liệu (có thể shop/bài đăng chưa được tạo trên hệ thống)', quota: 'Đã đầy quota đăng bài của cấp hiện tại', rate_limit: 'Đăng quá nhanh, chờ 60 giây rồi thử lại', invalid_listing: 'Thông tin bài đăng chưa hợp lệ (tên tối thiểu 3 ký tự, giá/kho đúng)', application_pending: 'Đơn mở shop đang chờ Admin duyệt', listings_disabled: 'Hệ thống đang tạm khóa đăng bán mới', account_restricted: 'Tài khoản bị hạn chế đăng bán', anti_spam: 'Bài trùng đang bán', forbidden: 'Bạn không có quyền thực hiện thao tác này', unauthorized: 'Phiên đăng nhập hết hạn, mở lại Mini App từ bot' };
