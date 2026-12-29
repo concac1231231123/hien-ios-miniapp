@@ -667,6 +667,14 @@ svg.i-lg { width: 22px; height: 22px; }
 
       <div class="surface panel" id="accBuyPanel"></div>
 
+      <div class="surface panel" id="accMailSection">
+        <div class="panel-head">
+          <h3>Thuê Mail / Gmail giá rẻ</h3>
+          <span class="badge ice num" id="accMailBadge">8 gói</span>
+        </div>
+        <div class="grid" id="accMailGrid"></div>
+      </div>
+
       <div class="surface panel">
         <div class="panel-head">
           <h3>Đơn mua Acc gần đây</h3>
@@ -1683,6 +1691,30 @@ svg.i-lg { width: 22px; height: 22px; }
           <button class="btn btn-s btn-xs" type="button" onclick="openSaleSheet('${esc(s.id)}')">Xem</button>
         </div>
       </div>`).join('') : '<p style="color:var(--dim);font-size:13px">Chưa có đơn mua acc nào.</p>';
+
+    const mailGrid = $('#accMailGrid');
+    const mailBadge = $('#accMailBadge');
+    if (mailGrid) {
+      const mList = [...(state.mail || [])].sort((a, b) => (a.stock > 0 ? 0 : 1) - (b.stock > 0 ? 0 : 1) || (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.price - b.price);
+      const inStk = mList.filter(m => m.stock > 0).length;
+      if (mailBadge) mailBadge.textContent = mList.length ? `${mList.length} gói · ${inStk > 0 ? inStk + ' còn' : 'Hết hàng'}` : 'Đang đồng bộ...';
+      mailGrid.innerHTML = mList.length ? mList.map((m, i) => {
+        const ok = m.stock > 0;
+        const artCls = !ok ? 'a-rose' : (m.inbox ? 'a-mint' : ((m.days || 0) >= 7 ? 'a-blue' : 'a-zinc'));
+        return `<article class="surface p-card" style="cursor:${ok ? 'pointer' : 'default'};--i:${i};${ok ? '' : 'opacity:.72'}" ${ok ? `onclick="openMailSheet('${esc(m.sku)}')"` : ''}>
+          <div class="p-art ${artCls}" style="aspect-ratio:16/8">
+            <span class="p-tag ${ok ? '' : 'sale'} num">${ok ? 'Tồn ' + m.stock.toLocaleString('vi-VN') : 'Hết hàng'}</span>
+            <span class="glyph">${ICONS.mail}</span>
+          </div>
+          <div class="p-body">
+            <div class="p-title">${esc(m.name)}</div>
+            <div class="p-meta"><span>${esc(m.tag || 'Thuê nhanh')}</span></div>
+            <div class="p-price num">${vnd(m.price)}</div>
+            <button class="btn ${ok ? 'btn-p' : 'btn-s'} btn-sm btn-blk" type="button" style="margin-top:6px" ${ok ? `onclick="event.stopPropagation();openMailSheet('${esc(m.sku)}')"` : 'disabled'}>${ok ? 'Đặt mua' : 'Hết hàng'}</button>
+          </div>
+        </article>`;
+      }).join('') : '<p style="color:var(--dim);font-size:13px;grid-column:1/-1;text-align:center;padding:16px 0">Chưa có gói mail nào đang mở bán.</p>';
+    }
   }
 
   window.selectAccPack = (k) => {
